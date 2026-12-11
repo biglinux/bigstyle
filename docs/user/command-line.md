@@ -102,10 +102,13 @@ no glow whatever these say.
 A key already at its value changes nothing, so setting back the values
 `current` printed before undoes a `set`, with these limits:
 
-- `current` prints corners, text size and transparency as the nearest named
-  step. A value chosen in the window between the steps (a radius from the theme
-  editor, a size in points, a different transparency per part) comes back as
-  that step.
+- `current` prints corners and text size as the nearest named step. A value
+  chosen in the window between the steps (a radius from the theme editor, a
+  size in points) comes back as that step.
+- `current` prints the transparency of the most transparent part, and
+  `transparency=` gives that one level to every part. Parts set apart in the
+  window, such as menus more transparent than the rest, come back all at that
+  level.
 - An accent picked with the window's color chooser prints as `accent=custom`,
   which `set` keeps as it is; `set` cannot pick that color again.
 - `icons` takes only an installed set. When `current` printed it empty,

@@ -9,16 +9,17 @@ Measured against GTK 4.22, GTK 3.24, libadwaita 1.9, KWin 6.7 and Qt 6.
 
 ---
 
-## 1. GTK named colors resolve in document order
+## 1. A GTK named color has one value at a time
 
-`@define-color` is not a variable the whole file sees. GTK builds the symbolic table
-while parsing, so a redefinition affects only the rules after it.
+Within one stylesheet, the last `@define-color` of a name is the value every rule in
+it reads, rules printed before it included: redefining a name halfway down recolors
+the whole file, not the rules after it. Across stylesheets, the highest-priority
+provider that defines the name wins for every rule that reads it, the theme's too,
+which is how BigStyle's palette reaches the theme's rules (§2).
 
-**Rule.** Every `@define-color` goes in the palette block at the top of the file and
-rules go below. Never redefine a name halfway down to override an earlier one.
+**Rule.** Define each name once per generated sheet.
 
-**How to check.** Grep the generated file: the last `@define-color` for a name must
-come before the first rule that reads it.
+**How to check.** Grep the generated file: each name has one `@define-color`.
 
 ## 2. libadwaita has two color systems, and both are read
 

@@ -102,13 +102,16 @@ and the same probe. A diff or a passing test does not show what GTK paints.
 `~/.config/gtk-3.0/gtk.css` is loaded at `GTK_STYLE_PROVIDER_PRIORITY_USER`, above
 the theme.
 
-**Rule.** On equal specificity BigStyle wins, so `!important` is never needed.
-What it cannot beat is a more specific theme rule: priority breaks ties, it does not
-override specificity (§9).
+**Rule.** A property BigStyle sets wins over the theme's, however specific the
+theme's rule: GTK takes each property from the highest-priority provider that sets
+it, so `!important` is never needed. What BigStyle cannot reach is a node its
+selector does not match, or a property it leaves to the theme. Specificity decides
+only between rules of one provider (§9).
 
-**Rule.** Document order matters for `@define-color`. A name is resolved where it
-is read, so a redefinition reaches only rules printed after it. That is why
-`generate_gtk3_css` emits the palette definitions first and the depth layer last.
+**Rule.** Define each `@define-color` name once. A provider keeps one table of
+names, and the last definition reaches every rule that reads the name, those
+printed before it too. `generate_gtk3_css` emits the palette definitions first,
+each name once.
 
 ## 3. Named colors cross provider boundaries
 
@@ -234,7 +237,8 @@ flat fill and the pane goes without a sweep (`GTK3_SIDEBAR_VIEWS` in
 
 ## 9. Specificity beats document order, and `:not()` counts
 
-CSS resolves by specificity first; BigStyle's provider priority only breaks ties.
+Within BigStyle's sheet, CSS resolves by specificity first and document order breaks
+ties; against the theme, provider priority wins outright (§2).
 
 - A long `:not()` chain raises specificity. `button:not(.flat):not(.osd)` outweighs
   `toolbar button`, so an override written later with an ancestor for scope can

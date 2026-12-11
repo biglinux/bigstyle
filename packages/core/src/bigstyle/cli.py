@@ -77,7 +77,8 @@ in its session:
   menu_shadow_strength      0 to 200: percent of libadwaita's popover shadow
 
 A key already at its value changes nothing. To undo a set, set the values
-current printed before it.
+current printed before it. Corners and text size come back as their nearest
+step, and transparency gives every part the level of the most transparent one.
 """
 
 
