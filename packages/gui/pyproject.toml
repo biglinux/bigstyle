@@ -1,0 +1,19 @@
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[project]
+name = "bigstyle-gui"
+version = "1.0.0"
+description = "Graphical appearance editor for BigStyle"
+readme = "../../README.md"
+requires-python = ">=3.14"
+license = "GPL-3.0-or-later"
+authors = [{ name = "BigLinux Team", email = "dev@biglinux.com.br" }]
+dependencies = ["bigstyle==1.0.0"]
+
+[project.scripts]
+bigstyle-gui = "bigstyle_gui.app:main"
+
+[tool.uv.build-backend]
+module-name = ["bigstyle_gui", "big_gtk_kit"]

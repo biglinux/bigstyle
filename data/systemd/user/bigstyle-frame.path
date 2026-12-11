@@ -1,0 +1,11 @@
+[Unit]
+Description=Follow big-compositor's window frame in GTK 4 windows
+ConditionUser=!root
+
+[Path]
+PathChanged=%E/big-compositor/config.toml
+PathChanged=%t/big-compositor-reduced-by-default
+Unit=bigstyle-frame.service
+
+[Install]
+WantedBy=default.target

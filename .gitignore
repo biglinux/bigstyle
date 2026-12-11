@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.coverage
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+pkg/
+/src/
+*.pkg.tar.*
+*.log
+*.po~
+*.mo
+.idea/
+.vscode/
+.worktrees/
+
+# Rendered validation evidence is generated outside the repository.
+screenshots/generated/
