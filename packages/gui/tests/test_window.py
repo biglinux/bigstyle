@@ -4,10 +4,12 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import gi
 import pytest
+from bigstyle.appearance import Appearance
 from bigstyle.model import AppearanceProfile, ThemeVariant
 from bigstyle.transaction import writer_lock
 
@@ -175,6 +177,25 @@ def test_failed_apply_cleared_by_next(window: BigStyleWindow) -> None:
     window._applied_ok(window._draft)
 
     assert not window._banner.get_revealed()
+
+
+def test_choice_after_a_failed_apply_is_written(
+    window: BigStyleWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed apply may have published part of its draft: choosing the old look writes it."""
+    window._hinted = True
+    before = window._applied
+    assert before is not None
+    window._apply_failed(
+        replace(before, profile=before.profile.with_changes(name="Other")), OSError()
+    )
+    started: list[Appearance] = []
+    monkeypatch.setattr(window, "_apply", started.append)
+
+    window._draft = before
+    window._apply_draft()
+
+    assert started == [before]
 
 
 def test_unreadable_import_names_the_reason(

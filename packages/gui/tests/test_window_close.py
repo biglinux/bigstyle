@@ -192,6 +192,13 @@ def test_quit_asks_before_throwing_edits_away(
             ask.close()
             _until(lambda: window.get_visible_dialog() is editor)
             assert window.get_visible()
+            # A save closes the editor later: the quit was called off.
+            editor.force_close()
+            _until(lambda: window.get_visible_dialog() is None)
+            for _ in range(20):
+                GLib.MainContext.default().iteration(False)
+                time.sleep(0.01)
+            assert window in application.get_windows()
         else:
             ask.emit(f"response::{answer}", answer)
             _until(lambda: window not in application.get_windows())

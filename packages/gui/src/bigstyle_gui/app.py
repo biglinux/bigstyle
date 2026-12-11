@@ -82,22 +82,26 @@ class StyledApplication(Adw.Application):
         A window with a dialog open would close only the dialog, so its dialogs
         close first. With `ask`, an editor holding unsaved changes asks whether
         to throw them away: discarding them goes on with the quit, keeping them
-        keeps the window open. A signal throws them away.
+        calls it off. A signal throws them away.
         """
         for window in self.get_windows():
             while isinstance(window, Adw.ApplicationWindow) and (
                 dialog := window.get_visible_dialog()
             ):
                 if ask and isinstance(dialog, ProfileEditor) and dialog.unsaved:
-                    if not dialog.quit_on_close:
-                        dialog.quit_on_close = True
-                        dialog.connect("closed", lambda _editor: self._close_windows(ask=True))
+                    if dialog.quit_on_close is None:
+                        dialog.connect("closed", self._editor_closed)
+                    dialog.quit_on_close = True
                     dialog.close()
                     break
                 # An editor still saving goes too: the window's close waits for the write.
                 dialog.force_close()
             else:
                 window.close()
+
+    def _editor_closed(self, editor: ProfileEditor) -> None:
+        if editor.quit_on_close:
+            self._close_windows(ask=True)
 
     def _on_ending_signal(self) -> bool:
         self._close_windows(ask=False)

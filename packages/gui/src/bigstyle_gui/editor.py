@@ -145,8 +145,9 @@ class ProfileEditor(Adw.Dialog):
         self._profile = profile
         self._on_save = on_save
         self._saving = False
-        # Set by a quit that asked about unsaved changes: closing goes on with it.
-        self.quit_on_close = False
+        # A quit asking about unsaved changes sets it, so closing goes on with
+        # the quit; Keep Editing calls the quit off. None until a quit asks.
+        self.quit_on_close: bool | None = None
         self._depth = depth or DepthPreferences.defaults()
         self._color_buttons: dict[ColorRole, Gtk.ColorDialogButton] = {}
         self._terminal_buttons: list[Gtk.ColorDialogButton] = []
@@ -393,8 +394,13 @@ class ProfileEditor(Adw.Dialog):
         ask.set_response_appearance("discard", Adw.ResponseAppearance.DESTRUCTIVE)
         ask.set_default_response("keep")
         ask.set_close_response("keep")
+        ask.connect("response::keep", _weakly(self._keep))
         ask.connect("response::discard", _weakly(self._discard))
         ask.present(self)
+
+    def _keep(self, _ask: Adw.AlertDialog, _response: str) -> None:
+        if self.quit_on_close:
+            self.quit_on_close = False
 
     def _discard(self, _ask: Adw.AlertDialog, _response: str) -> None:
         self.force_close()

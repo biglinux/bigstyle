@@ -74,9 +74,11 @@ class BigStyleWindow(Adw.ApplicationWindow):
         self._late_user_css = self._late_user_css_provider()
         errors: list[str] = []
         self._library = self._load_library(errors)
-        self._applied = self._read_desktop(errors)
-        granted = self._applied.flatpak
-        self._draft = replace(self._applied, flatpak=wanted_flatpak_access(self._paths, granted))
+        applied = self._read_desktop(errors)
+        # What the desktop wears; None after an apply that failed, which may
+        # have published part of its draft, so the next choice is written.
+        self._applied: Appearance | None = applied
+        self._draft = replace(applied, flatpak=wanted_flatpak_access(self._paths, applied.flatpak))
         self._retry: Appearance | None = None
         self._writes = BackgroundWrites(self._writes_settled)
         # An apply is being written.
@@ -448,6 +450,7 @@ class BigStyleWindow(Adw.ApplicationWindow):
 
     def _apply_failed(self, draft: Appearance, error: Exception) -> None:
         self._working = False
+        self._applied = None
         self._retry = draft
         self._status = status(self._paths)
         self._show_banner(
