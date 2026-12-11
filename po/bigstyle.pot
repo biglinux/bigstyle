@@ -1,0 +1,1345 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the bigstyle package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: bigstyle\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-11 08:11-0300\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: packages/gui/src/bigstyle_gui/app.py:123
+msgid "Open only the palette choice of the program with this id"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app.py:124
+msgid "ID"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app.py:131
+msgid "The program's name for that window to show, its id when absent"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app.py:132
+msgid "NAME"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app.py:139
+msgid "Open the theme editor at once on a copy of what the program wears"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app.py:148
+msgid "--app-name and --new need --app ID, the program to choose for."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app.py:157
+#, python-brace-format
+msgid "Not a program id: {app}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:53
+#, python-brace-format
+msgid "Theme for {name}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:63
+#: packages/gui/src/bigstyle_gui/window.py:134
+#, python-brace-format
+msgid "Your themes could not be loaded: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:83
+#: packages/gui/src/bigstyle_gui/window.py:476
+msgid "Dismiss"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:106
+#, python-brace-format
+msgid ""
+"{name} can wear a palette of its own. The rest of the desktop keeps the "
+"style it has."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:113
+msgid "Same as the system"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:126
+msgid "Create theme…"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:127
+msgid "Make a new theme from the one in use"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:130
+msgid "Edit theme…"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:131
+msgid "Change the theme you made that is in use"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:157
+#: packages/gui/src/bigstyle_gui/editor.py:239
+#: packages/gui/src/bigstyle_gui/themes_page.py:189
+msgid "Light"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:158
+#: packages/gui/src/bigstyle_gui/editor.py:239
+#: packages/gui/src/bigstyle_gui/themes_page.py:190
+msgid "Dark"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:211
+#: packages/gui/src/bigstyle_gui/editor.py:427
+msgid "Close"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:248
+msgid "The choice could not be saved"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:272
+msgid "The theme in use could not be read"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:324
+#: packages/gui/src/bigstyle_gui/app_scheme.py:331
+msgid "The theme was saved"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:325
+#, python-brace-format
+msgid "Programs cannot wear this theme yet: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/app_scheme.py:332
+#: packages/gui/src/bigstyle_gui/window.py:551
+#, python-brace-format
+msgid "The programs wearing this theme could not follow its new name: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/busy.py:33
+msgid "Applying…"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/cards.py:87
+msgid "Light theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/cards.py:87
+msgid "Dark theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/cards.py:106
+#, python-brace-format
+msgid "{name}, selected"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:28
+msgid "Core colors"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:38
+msgid "Surfaces"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:51
+msgid "Navigation and controls"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:63
+msgid "Status colors"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:80
+msgid "Black"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:81
+#: packages/gui/src/bigstyle_gui/profile_state.py:74
+#: packages/gui/src/bigstyle_gui/profile_state.py:112
+msgid "Red"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:82
+#: packages/gui/src/bigstyle_gui/profile_state.py:71
+#: packages/gui/src/bigstyle_gui/profile_state.py:113
+#: packages/gui/src/bigstyle_gui/style_page.py:430
+msgid "Green"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:83
+#: packages/gui/src/bigstyle_gui/profile_state.py:72
+#: packages/gui/src/bigstyle_gui/profile_state.py:114
+msgid "Yellow"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:84
+#: packages/gui/src/bigstyle_gui/profile_state.py:69
+#: packages/gui/src/bigstyle_gui/profile_state.py:115
+msgid "Blue"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:85
+msgid "Magenta"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:86
+msgid "Cyan"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:87
+msgid "White"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:88
+msgid "Bright black"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:89
+msgid "Bright red"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:90
+msgid "Bright green"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:91
+msgid "Bright yellow"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:92
+msgid "Bright blue"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:93
+msgid "Bright magenta"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:94
+msgid "Bright cyan"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:95
+msgid "Bright white"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:143
+msgid "Edit Colors"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:144
+msgid "Save Theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:172
+#, python-brace-format
+msgid "{name} copy"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:177
+#, python-brace-format
+msgid "New Theme From {name}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:178
+msgid "Create Theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:184
+msgid "Check the theme name, then try again."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:207
+#: packages/gui/src/bigstyle_gui/window.py:633
+msgid "Cancel"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:221
+msgid "Theme map"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:222
+msgid "Click a part of the window to change its color."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:233
+msgid "Theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:234
+msgid "Its name, and the gallery section it is listed under."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:236
+msgid "Name"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:238
+msgid "Listed under"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:257
+#, python-brace-format
+msgid "{name} color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:267
+msgid "Terminal colors"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:268
+msgid "The sixteen colors a terminal wearing this theme uses for text."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:274
+#, python-brace-format
+msgid "Choose the terminal {name} color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:281
+#, python-brace-format
+msgid "Terminal {name} color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:292
+#: packages/gui/src/bigstyle_gui/editor.py:299
+#: packages/gui/src/bigstyle_gui/style_page.py:427
+#: packages/gui/src/bigstyle_gui/themes_page.py:139
+#: packages/gui/src/bigstyle_gui/themes_page.py:146
+msgid "Accent color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:293
+msgid "Sets the accent colors below together, readable on this theme."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:296
+#: packages/gui/src/bigstyle_gui/themes_page.py:170
+msgid "Choose the accent color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:320
+#, python-brace-format
+msgid "Choose the {name} color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:388
+msgid "Discard Your Changes?"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:389
+msgid "The changes you made to this theme are not saved."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:391
+msgid "Keep Editing"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:392
+msgid "Discard"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:422
+msgid "The theme could not be saved"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/editor.py:423
+#, python-brace-format
+msgid "Your changes are still in the editor. Reason: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/failures.py:20
+#, python-brace-format
+msgid "{path} does not exist"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/failures.py:20
+msgid "a file is missing"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/failures.py:23
+#, python-brace-format
+msgid "permission to use {path} was denied"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/failures.py:24
+msgid "permission was denied"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/failures.py:29
+#, python-brace-format
+msgid "{path} is in a format this version of BigStyle does not read"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/failures.py:33
+msgid "the file is not a valid BigStyle theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/groups.py:23
+#: packages/gui/src/bigstyle_gui/window.py:634
+msgid "Restore"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/groups.py:29
+msgid "Put this group back as it comes"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/groups.py:32
+#, python-brace-format
+msgid "Restore {group}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/groups.py:60
+msgid "Default"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/icons_page.py:39
+#: packages/gui/src/bigstyle_gui/icons_page.py:50
+msgid "Icon set"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/icons_page.py:40
+msgid ""
+"Icons switch to their dark version by themselves when the theme is dark."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/icons_page.py:60
+msgid "No icon set is installed."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/page.py:91
+#: packages/gui/src/bigstyle_gui/page.py:109
+msgid "Another color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/page.py:109
+#, python-brace-format
+msgid "Custom color, {color}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:70
+msgid "Teal"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:73
+#: packages/gui/src/bigstyle_gui/profile_state.py:116
+msgid "Orange"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:75
+msgid "Pink"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:76
+#: packages/gui/src/bigstyle_gui/profile_state.py:117
+msgid "Purple"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:77
+msgid "Slate"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:88
+msgid "Accent"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:89
+msgid "Accent background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:90
+msgid "Accent foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:91
+msgid "Window background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:92
+msgid "Window foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:93
+msgid "Content background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:94
+msgid "Content foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:95
+msgid "Card background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:96
+msgid "Card foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:97
+msgid "Dialog background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:98
+msgid "Dialog foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:99
+msgid "Popover background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:100
+msgid "Popover foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:101
+msgid "Header bar background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:102
+msgid "Header bar foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:103
+msgid "Inactive header bar"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:104
+msgid "Sidebar background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:105
+msgid "Sidebar foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:106
+msgid "Button background"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:107
+msgid "Button foreground"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:108
+msgid "Destructive"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:109
+msgid "Success"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:110
+msgid "Warning"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/profile_state.py:111
+msgid "Highlight"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:82
+msgid "No shadow"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:86
+msgid "No line"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:181
+#: packages/gui/src/bigstyle_gui/style_page.py:187
+msgid "Finish"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:182
+msgid "How buttons, bars, menus and the sidebar take shape, in every app."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:185
+#: packages/gui/src/bigstyle_gui/style_page.py:277
+msgid "OK"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:188
+msgid "Flat"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:188
+msgid "Tonal"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:188
+#: packages/gui/src/bigstyle_gui/style_page.py:280
+#: packages/gui/src/bigstyle_gui/themes_page.py:189
+#: packages/gui/src/bigstyle_gui/themes_page.py:190
+msgid "Soft"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:188
+msgid "Molded"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:188
+msgid "Glazed"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:190
+msgid "No shadow, no relief"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:191
+msgid "A tint of the accent"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:192
+msgid "A soft shadow"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:193
+msgid "Shaped from the window"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:194
+msgid "A shine on the upper half"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:208
+#: packages/gui/src/bigstyle_gui/style_page.py:213
+msgid "Sidebar and content"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:209
+msgid "How a window's sidebar sits beside its content, in every app."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:214
+msgid "Integrated"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:214
+msgid "Floating panels"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:214
+msgid "Layers"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:216
+msgid "The header and the sidebar each in a tone of their own"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:217
+msgid "The sidebar and the content as cards on one plane"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:218
+msgid "The sidebar floats over the content, with a shadow"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:231
+msgid "Window buttons"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:232
+msgid "Minimize, maximize and close, in every app."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:237
+#: packages/gui/src/bigstyle_gui/style_page.py:264
+msgid "Shape"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:238
+msgid "Circle"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:238
+msgid "Rounded square"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:238
+msgid "Icon only"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:238
+msgid "In the bar"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:242
+msgid "The shape shows under the pointer"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:243
+msgid "As tall as the bar, in its corner"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:254
+#: packages/gui/src/bigstyle_gui/style_page.py:264
+#: packages/gui/src/bigstyle_gui/text_page.py:271
+msgid "Size"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:255
+msgid "Small"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:255
+#: packages/gui/src/bigstyle_gui/text_page.py:280
+#: packages/gui/src/bigstyle_gui/themes_page.py:189
+#: packages/gui/src/bigstyle_gui/themes_page.py:190
+msgid "Normal"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:255
+#: packages/gui/src/bigstyle_gui/text_page.py:280
+msgid "Large"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:275
+#: packages/gui/src/bigstyle_gui/style_page.py:279
+msgid "Corners"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:275
+msgid "Windows, buttons and fields."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:280
+msgid "Square"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:280
+msgid "Round"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:280
+msgid "Very round"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:292
+msgid "Transparency"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:294
+msgid ""
+"How much of the desktop shows behind each part. 0% is solid. The header bar "
+"and the sidebar can be as transparent as the content, not more. Text and "
+"pictures stay sharp."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:304
+msgid "Header bar"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:304
+msgid "Header bar transparency"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:305
+msgid "Sidebar"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:305
+msgid "Sidebar transparency"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:306
+msgid "Content"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:306
+msgid "Content transparency"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:307
+msgid "Menus"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:307
+msgid "Menu transparency"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:328
+msgid "Blur"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:331
+#, python-brace-format
+msgid "Allow more than {percent}%"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:332
+msgid "Text can become hard to read over a light or busy desktop."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:342
+msgid "Outline of the window in use"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:345
+msgid "Line"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:347
+#: packages/gui/src/bigstyle_gui/style_page.py:686
+msgid "A colored line around the window you are using"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:351
+msgid "Glowing outline"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:356
+msgid "Glow size"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:359
+msgid "Glow opacity"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:362
+msgid "Line around the other windows"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:367
+#: packages/gui/src/bigstyle_gui/style_page.py:691
+msgid "In a gray made from the theme's text and window colors"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:381
+msgid "Shadows"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:383
+msgid "Shadow of the window in use"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:387
+msgid "Shadow strength of the window in use"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:391
+msgid "Other windows like the window in use"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:392
+msgid "The same shadow behind the windows you are not using"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:396
+msgid "Shadow of the other windows"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:399
+msgid "Shadow strength of the other windows"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:405
+msgid "Shadow of the menus"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:408
+msgid "Shadow strength of the menus"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:425
+msgid "Color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:428
+msgid "Contrast with the theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:429
+msgid "Amber"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:453
+msgid "Choose the border color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:462
+msgid "Shadow color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:464
+msgid "The theme's shade"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:474
+msgid "Choose the shadow color"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:500
+#, python-brace-format
+msgid "The blur setting could not be read: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:514
+#: packages/gui/src/bigstyle_gui/style_page.py:695
+#: packages/gui/src/bigstyle_gui/style_page.py:714
+msgid "Set by Reduce visual effects"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:517
+msgid ""
+"Frosted glass behind the transparent parts of every app and of the desktop."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:523
+msgid ""
+"Frosted glass behind the transparent parts of the desktop and of GTK 3 and "
+"Qt apps. KWin does not blur GTK 4 apps."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:621
+#, python-brace-format
+msgid "The blur could not be switched: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:634
+#, python-brace-format
+msgid "The outline and shadow settings could not be read: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:641
+#, python-brace-format
+msgid ""
+"A line in {path} could not be read: {detail}. Fix that line or remove it."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:682
+msgid "Reduce visual effects draws 2 px where this says no line"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:700
+msgid "A soft glow in the outline's color, with the line or without it"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:719
+msgid ""
+"How far the shadows of windows and menus reach, how dark and in which color."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/style_page.py:777
+#, python-brace-format
+msgid "The outline and shadow settings could not be changed: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:140
+msgid "Another font…"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:271
+msgid "Menus, windows and titles."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:279
+msgid "Text size"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:280
+msgid "Larger"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:280
+msgid "Largest"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:281
+#, python-brace-format
+msgid "{size} points"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:292
+msgid "Text size in points"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:294
+msgid "Another size"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:294
+msgid "In points"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:303
+#: packages/gui/src/bigstyle_gui/text_page.py:311
+msgid "Sharpness"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:304
+msgid "Makes letters softer or crisper. Each sample shows them enlarged."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:312
+msgid "Gentle"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:312
+msgid "Balanced"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:312
+msgid "Crisp"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:312
+msgid "Unsmoothed"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:314
+msgid "Truer to the design"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:315
+msgid "Soft and defined"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:316
+msgid "Firmer edges"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:317
+msgid "Visible pixels"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:329
+#: packages/gui/src/bigstyle_gui/text_page.py:331
+msgid "Font"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:333
+msgid "Windows, menus and crisp titles · 0123"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:336
+msgid "Easier to read"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:340
+msgid "Also use in documents and pages"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:341
+msgid "When they do not ask for a font of their own"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:354
+#: packages/gui/src/bigstyle_gui/text_page.py:359
+msgid "Terminal font"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:355
+msgid "Letters of the same width, for terminals and code."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:361
+#, python-brace-format
+msgid "$ ls ~/Documents   0O 1lI {}=>"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:365
+msgid "Joins != and -> into one sign"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:372
+msgid "Terminal font size in points"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:375
+msgid "Size, in points"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:375
+msgid "Follows the text size"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:384
+msgid "For particular screens"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:385
+msgid "Leave as it is unless you know your screen needs it."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:388
+#: packages/gui/src/bigstyle_gui/text_page.py:395
+msgid "Subpixel order"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:388
+msgid "None"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:398
+msgid "Set the DPI (advanced)"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:399
+msgid "Changes the size of everything; normally the screen decides"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:409
+#: packages/gui/src/bigstyle_gui/text_page.py:418
+msgid "Dots per inch"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:418
+msgid "96 is the usual value"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:558
+msgid "Only if letters show colored edges"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/text_page.py:560
+msgid "Not available with Unsmoothed"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:59
+msgid "Both apply to every theme and stay when you change it."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:68
+msgid "Choose a theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:68
+msgid "Light version on the left, dark on the right."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:75
+msgid "Also use in Flatpak apps"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:87
+msgid "Your themes"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:96
+msgid "Create From the Current One"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:97
+msgid "Import…"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:98
+msgid "Export the Current One…"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:114
+msgid "Edit the Current One…"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:139
+msgid "Buttons, selections and links"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:149
+#: packages/gui/src/bigstyle_gui/themes_page.py:153
+#: packages/gui/src/bigstyle_gui/themes_page.py:155
+msgid "The theme's own"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:179
+msgid "Intensity"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:179
+msgid "How light or dark the backgrounds are"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:189
+msgid "Bright"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:190
+msgid "Deep"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:196
+#, python-brace-format
+msgid "Intensity of the {scheme} scheme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/themes_page.py:258
+#, python-brace-format
+msgid "Your Flatpak permissions keep apps from reading {paths}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:151
+#, python-brace-format
+msgid "The theme in use could not be read: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:153
+#, python-brace-format
+msgid ""
+"The finish, sidebar and window button settings could not be read: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:155
+#, python-brace-format
+msgid "The current fonts could not be read: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:156
+#, python-brace-format
+msgid "The Flatpak permissions could not be read: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:157
+#, python-brace-format
+msgid "The current icon set could not be read: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:173
+#: packages/gui/src/bigstyle_gui/window.py:217
+msgid "Themes"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:218
+msgid "Style"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:219
+msgid "Text"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:220
+msgid "Icons"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:253
+#: packages/gui/src/bigstyle_gui/window.py:254
+msgid "Main Menu"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:280
+msgid "Restore Everything to the Default…"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:283
+#: packages/gui/src/bigstyle_gui/window.py:697
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:284
+msgid "About BigStyle"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:441
+msgid ""
+"Some programs that were already open change only when you open them again. "
+"Nothing is lost."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:444
+msgid "Got It"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:454
+#, python-brace-format
+msgid "The style could not be applied: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:455
+msgid "Try Again"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:561
+#: packages/gui/src/bigstyle_gui/window.py:695
+msgid "Import a Theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:570
+msgid "Only local theme files can be imported."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:576
+#, python-brace-format
+msgid "The theme could not be read: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:590
+#, python-brace-format
+msgid "The theme could not be saved: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:596
+#, python-brace-format
+msgid "Imported {name}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:600
+msgid "Export the Theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:611
+msgid "Only local files can be used for export."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:617
+#, python-brace-format
+msgid "The theme could not be exported: {detail}"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:621
+msgid "Theme exported"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:621
+msgid "Show File"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:625
+msgid "Restore Everything to the Default?"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:627
+msgid ""
+"The theme, accent color and intensity, the settings on Style and Text, and "
+"Flatpak use go back to how they come in BigLinux. These stay as they are: "
+"the icon set, light or dark, Blur, the outline's line and glow, and the "
+"shadows. The themes you made stay saved."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:691
+msgid "General"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:693
+msgid "Edit the Theme You Made That Is in Use"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:694
+msgid "Create a Theme From the Current One"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:696
+msgid "Export the Current Theme"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:698
+msgid "Quit"
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:718
+msgid "One appearance for GTK and Qt applications."
+msgstr ""
+
+#: packages/gui/src/bigstyle_gui/window.py:722
+msgid "translator-credits"
+msgstr ""

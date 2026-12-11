@@ -1,0 +1,453 @@
+import errno
+import json
+import os
+import re
+from pathlib import Path
+
+import pytest
+from bigstyle.appearance import FRAME_KEYS
+from bigstyle.background_effect import announced_blur
+from bigstyle.cli import _KEYS_HELP, main
+from bigstyle.model import AppearanceProfile, ColorRole, ThemeVariant
+from bigstyle.presets import with_accent
+from bigstyle.storage import save_profile
+
+
+def _set_xdg_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "big-compositor:big")
+    # The compositor says it blurs, as big-compositor does on a graphics card.
+    monkeypatch.setattr("bigstyle.background_effect.announced_blur", lambda: True)
+
+
+def test_cli_apply_status_and_restore(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+
+    assert main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "not-applied"
+
+    assert main(["apply", "--variant", "dark"]) == 0
+    capsys.readouterr()
+    assert main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "applied"
+
+    assert main(["restore"]) == 0
+    assert not (tmp_path / "state" / "bigstyle" / "profile.json").exists()
+    assert not (tmp_path / "config" / "gtk-3.0" / "bigstyle.css").exists()
+
+
+def test_apply_says_why_the_decoration_stays(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "big:KDE")
+    monkeypatch.setattr(
+        "bigstyle.qt_theme.DECORATION_PLUGIN",
+        tmp_path / "plugins" / "org.biglinux.big-decoration.so",
+    )
+
+    assert main(["apply", "--variant", "dark"]) == 0
+
+    assert "big-qt-theme's decoration is not installed" in capsys.readouterr().err
+    assert not (tmp_path / "config" / "kwinrc").exists()
+
+
+def test_apply_says_why_roles_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+    light = AppearanceProfile.defaults(ThemeVariant.LIGHT)
+    planes = (ColorRole.WINDOW_BG, ColorRole.HEADERBAR_BG, ColorRole.CARD_BG)
+    grey = light.with_changes(colors={**light.colors, **dict.fromkeys(planes, "#9a9a9a")})
+    save_profile(tmp_path / "grey.json", grey)
+
+    assert main(["apply", "--profile", str(tmp_path / "grey.json")]) == 0
+
+    # Even black on this grey is APCA Lc 50, under the 75 body text needs.
+    assert "Big Claro publishes no color roles: ink" in capsys.readouterr().err
+
+
+def test_cli_preview_has_no_side_effects(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+
+    assert main(["preview", "--variant", "light", "--json"]) == 0
+
+    result = json.loads(capsys.readouterr().out)
+    assert result["profile"] == "Big Claro"
+    assert any(path.endswith("kdeglobals") for path in result["files"])
+    assert not (tmp_path / "config").exists()
+    assert not (tmp_path / "data").exists()
+    assert not (tmp_path / "state").exists()
+
+
+def test_cli_preview_after_apply_is_empty(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+    assert main(["preview", "--variant", "dark"]) == 0
+    before = capsys.readouterr().out
+    assert main(["apply", "--variant", "dark"]) == 0
+    capsys.readouterr()
+
+    assert main(["preview", "--variant", "dark"]) == 0
+
+    assert f"Would change: {tmp_path / 'data' / 'bigstyle' / 'schemes.json'}\n" in before
+    assert capsys.readouterr().out == "Nothing would change.\n"
+
+
+def test_cli_reports_invalid_profile(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+    profile = tmp_path / "broken.json"
+    profile.write_text("not JSON")
+
+    assert main(["validate", str(profile)]) == 1
+
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "not valid JSON" in captured.err
+
+
+def _current(capsys: pytest.CaptureFixture[str]) -> dict[str, object]:
+    capsys.readouterr()
+    assert main(["current", "--json"]) == 0
+    return dict(json.loads(capsys.readouterr().out))
+
+
+def _applied_light(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> dict[str, object]:
+    _set_xdg_environment(monkeypatch, tmp_path)
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "system"))
+    icons = tmp_path / "data" / "icons" / "Sample"
+    icons.mkdir(parents=True)
+    (icons / "index.theme").write_text("[Icon Theme]\nName=Sample\nDirectories=apps\n")
+    assert main(["apply", "--variant", "light"]) == 0
+    return _current(capsys)
+
+
+@pytest.mark.parametrize(
+    ("assignment", "expected"),
+    [
+        ("theme=Nord", {"theme": "Nord", "mode": "dark", "accent_color": "#88c0d0"}),
+        ("mode=dark", {"theme": "Big Escuro", "mode": "dark"}),
+        ("accent=teal", {"accent": "teal", "accent_color": "#2190a4"}),
+        ("style=glazed", {"style": "glazed"}),
+        ("layout=layers", {"layout": "layers"}),
+        ("window_buttons=square", {"window_buttons": "square"}),
+        ("window_button_size=large", {"window_button_size": "large"}),
+        ("corners=square", {"corners": "square"}),
+        ("transparency=15", {"transparency": 15}),
+        ("blur=false", {"blur": False}),
+        ("text_size=larger", {"text_size": "larger"}),
+        ("icons=Sample", {"icons": "Sample"}),
+    ],
+)
+def test_set_changes_one_key(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    assignment: str,
+    expected: dict[str, object],
+) -> None:
+    before = _applied_light(monkeypatch, tmp_path, capsys)
+
+    assert main(["set", assignment]) == 0
+
+    assert _current(capsys) == {**before, **expected}
+
+
+def test_mode_wears_the_sibling(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "theme=Gruvbox Dark", "accent=red"]) == 0
+
+    assert main(["set", "mode=light"]) == 0
+
+    current = _current(capsys)
+    assert (current["theme"], current["accent"]) == ("Gruvbox Light", "red")
+
+
+def test_custom_accent_returns_to_theme(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+    light = AppearanceProfile.defaults(ThemeVariant.LIGHT)
+    save_profile(tmp_path / "custom.json", with_accent(light, "#8a2be2"))
+    assert main(["apply", "--profile", str(tmp_path / "custom.json")]) == 0
+    assert _current(capsys)["accent"] == "custom"
+
+    assert main(["set", "accent=theme"]) == 0
+
+    current = _current(capsys)
+    assert current["accent"] == "theme"
+    assert current["accent_color"] == light.color(ColorRole.HIGHLIGHT)
+
+
+COMPOSITOR = """# the person's own
+[effects]
+blur = true   # frosted glass
+wobbly_windows = true
+
+[keyboard]
+layouts = ["br"]
+"""
+
+
+def test_blur_is_the_compositors_switch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    config = tmp_path / "config" / "big-compositor" / "config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text(COMPOSITOR)
+
+    assert main(["set", "blur=false"]) == 0
+    assert config.read_text() == COMPOSITOR.replace("blur = true ", "blur = false ")
+    assert main(["set", "transparency=10"]) == 0
+    assert main(["set", "transparency=0"]) == 0
+
+    assert _current(capsys)["blur"] is False
+    config.write_text(COMPOSITOR)
+    assert _current(capsys)["blur"] is True
+
+
+def test_unswitched_blur_is_written_once_switched(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    # Drawn in software, big-compositor leaves the blur nobody switched off.
+    monkeypatch.setattr("bigstyle.background_effect.announced_blur", lambda: False)
+    config = tmp_path / "config" / "big-compositor" / "config.toml"
+
+    assert _current(capsys)["blur"] is False
+    assert main(["set", "blur=false"]) == 0
+    assert capsys.readouterr().out == "Nothing to change.\n"
+    assert not config.exists()
+    assert main(["set", "blur=true"]) == 0
+    assert config.read_text() == "[effects]\nblur = true\n"
+
+
+def test_blur_unread_without_the_compositor(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    # Without WAYLAND_DISPLAY, which `_set_xdg_environment` takes away.
+    monkeypatch.setattr("bigstyle.background_effect.announced_blur", announced_blur)
+    config = tmp_path / "config" / "big-compositor" / "config.toml"
+
+    capsys.readouterr()
+    assert main(["current", "--json"]) == 0
+    captured = capsys.readouterr()
+    assert "blur" not in json.loads(captured.out)
+    assert "the blur could not be read: not in a Wayland session" in captured.err
+    assert main(["set", "blur=false"]) == 0
+    assert config.read_text() == "[effects]\nblur = false\n"
+
+
+def test_blur_needs_a_switching_compositor(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME")
+
+    assert "blur" not in _current(capsys)
+    assert main(["set", "blur=false"]) == 2
+    assert "no blur switch" in capsys.readouterr().err
+
+
+def test_outline_and_shadows_are_compositor_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _applied_light(monkeypatch, tmp_path, capsys)
+    config = tmp_path / "config" / "big-compositor" / "config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text(COMPOSITOR + "\n[decorations]\nshadow_size = 20  # mine\n")
+    # big-compositor's own defaults, where its file sets nothing.
+    assert {key: before[key] for key in ("shadow_size", "shadow_color", "outline_glow")} == {
+        "shadow_size": 14,
+        "shadow_color": "theme",
+        "outline_glow": False,
+    }
+
+    capsys.readouterr()
+    assert main(["set", "shadow_size=30", "shadow_color=#ABCDEF", "outline_glow=true"]) == 0
+    assert capsys.readouterr().out == "outline_glow=true shadow_size=30 shadow_color=#abcdef\n"
+    assert "shadow_size = 30  # mine\n" in config.read_text()
+    current = _current(capsys)
+    assert (current["shadow_size"], current["shadow_color"], current["outline_glow"]) == (
+        30,
+        "#abcdef",
+        True,
+    )
+    assert current["shadow_size_inactive"] == "same"
+
+    assert main(["set", "shadow_color=theme", "shadow_size_inactive=6"]) == 0
+    assert main(["set", "shadow_size_inactive=same"]) == 0
+    assert "shadow_color" not in config.read_text()
+    assert "shadow_size_inactive" not in config.read_text()
+    assert main(["set", "shadow_size=30"]) == 0
+    assert capsys.readouterr().out.endswith("Nothing to change.\n")
+
+
+def test_outline_and_shadows_need_big_compositor(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "big:KDE")
+
+    assert "shadow_size" not in _current(capsys)
+    assert main(["set", "shadow_size=4"]) == 2
+    assert "no outline or shadow settings" in capsys.readouterr().err
+    assert not (tmp_path / "config" / "big-compositor").exists()
+
+
+def test_set_back_restores_current(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = _applied_light(monkeypatch, tmp_path, capsys)
+    changes = [
+        "theme=Dracula",
+        "accent=pink",
+        "style=glazed",
+        "layout=floating",
+        "corners=very-round",
+        "transparency=12",
+        "blur=false",
+        "text_size=large",
+    ]
+    assert main(["set", *changes]) == 0
+    changed = _current(capsys)
+    assert all(changed[key] != before[key] for key in ("theme", "accent", "corners"))
+
+    back = [
+        f"{key}={str(value).lower() if isinstance(value, bool) else value}"
+        for key, value in before.items()
+        if key != "accent_color"
+    ]
+    assert main(["set", *back]) == 0
+
+    assert _current(capsys) == before
+    assert main(["set", *back]) == 0
+    assert capsys.readouterr().out == "Nothing to change.\n"
+
+
+@pytest.mark.parametrize(
+    ("assignment", "message"),
+    [
+        ("corners=huge", "corners must be one of"),
+        ("transparency=101", "transparency must be a whole number"),
+        ("transparency=-1", "transparency must be a whole number"),
+        ("transparency=\u0663", "transparency must be a whole number"),
+        ("corners=Square", "corners must be one of"),
+        ("window_buttons=oval", "window_buttons must be one of"),
+        ("=x", "unknown key ''"),
+        ("blur=yes", "blur must be one of true, false"),
+        ("theme=Nowhere", "no theme is named 'Nowhere'"),
+        ("icons=Nowhere", "no icon set named 'Nowhere' is installed"),
+        ("color=red", "unknown key 'color'"),
+        ("color=red", "icons, blur, outline_width"),
+        ("corners", "expected KEY=VALUE"),
+        ("shadow_size=49", "shadow_size must be a whole number from 0 to 48"),
+        ("shadow_size=\u0663", "shadow_size must be a whole number"),
+        ("shadow_size_inactive=x", "from 0 to 48 or same"),
+        ("shadow_strength=same", "shadow_strength must be a whole number from 0 to 200"),
+        ("outline_glow=yes", "outline_glow must be one of true, false"),
+        ("shadow_color=blue", "shadow_color must be #rrggbb or theme"),
+    ],
+)
+def test_set_refuses_invalid_values(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    assignment: str,
+    message: str,
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    profile = tmp_path / "state" / "bigstyle" / "profile.json"
+    written = profile.read_bytes()
+
+    assert main(["set", "corners=square", assignment]) == 2
+
+    assert message in capsys.readouterr().err
+    assert profile.read_bytes() == written
+    assert not (tmp_path / "config" / "big-compositor").exists()
+
+
+def test_set_over_unreadable_depth_writes_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    profile = tmp_path / "state" / "bigstyle" / "profile.json"
+    written = profile.read_bytes()
+    depth = tmp_path / "config" / "bigstyle" / "depth.json"
+    depth.parent.mkdir(parents=True, exist_ok=True)
+    depth.write_text("{broken")
+
+    assert main(["set", "corners=square"]) == 1
+
+    assert "depth" in capsys.readouterr().err
+    assert profile.read_bytes() == written
+
+
+def test_apply_missing_profile_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+
+    assert main(["apply", "--profile", str(tmp_path / "missing.json")]) == 1
+
+    assert "missing.json" in capsys.readouterr().err
+    assert not (tmp_path / "state" / "bigstyle" / "baseline.json").exists()
+
+
+@pytest.mark.parametrize("arguments", [[], ["paint"], ["set"], ["apply"]])
+def test_usage_errors_exit_2(arguments: list[str]) -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(arguments)
+
+    assert raised.value.code == 2
+
+
+def test_missing_profile_says_why(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    missing = tmp_path / "missing.json"
+
+    assert main(["validate", str(missing)]) == 1
+
+    assert capsys.readouterr().err == (
+        f"bigstyle: error: [Errno 2] {os.strerror(errno.ENOENT)}: '{missing}'\n"
+    )
+
+
+def test_every_compositor_key_is_documented() -> None:
+    docs = Path(__file__).parents[3] / "docs" / "user"
+    table = (docs / "command-line.md").read_text()
+    restore_list = (docs / "what-bigstyle-changes.md").read_text()
+
+    for key in FRAME_KEYS:
+        assert re.search(rf"^  {key} +\S", _KEYS_HELP, re.MULTILINE), key
+        assert f"| `{key}` |" in table, key
+        assert f"`{key}`" in restore_list, key

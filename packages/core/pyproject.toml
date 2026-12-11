@@ -1,0 +1,26 @@
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[project]
+name = "bigstyle"
+version = "1.0.0"
+description = "Cross-toolkit appearance engine for BigLinux"
+readme = "../../README.md"
+requires-python = ">=3.14"
+license = "GPL-3.0-or-later"
+authors = [{ name = "BigLinux Team", email = "dev@biglinux.com.br" }]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Desktop Environment",
+]
+
+[project.scripts]
+bigstyle = "bigstyle.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/biglinux/bigstyle"
+Issues = "https://github.com/biglinux/bigstyle/issues"
+

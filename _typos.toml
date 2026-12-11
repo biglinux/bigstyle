@@ -1,0 +1,20 @@
+[default]
+locale = "en-us"
+
+# Names other projects or a public value fix: GTK's accessible relation and
+# widget terms, Relm4, the `moulded` finish a profile stores and big-compositor
+# reads, and the "Harbour Gold" theme.
+[default.extend-words]
+labelled = "labelled"
+unparented = "unparented"
+relm = "relm"
+harbour = "harbour"
+moulded = "moulded"
+mould = "mould"
+
+[files]
+extend-exclude = [
+  "po/",
+  "data/*.desktop",
+  "packages/gui/src/big_gtk_kit/",
+]
