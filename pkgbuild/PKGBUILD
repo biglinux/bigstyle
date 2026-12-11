@@ -2,8 +2,8 @@
 
 pkgbase=bigstyle
 pkgname=(bigstyle bigstylegui)
-pkgver=1.0.0
-pkgrel=1
+pkgver=$(date +%y.%m.%d)
+pkgrel=$(date +%H%M)
 pkgdesc='One appearance for GTK and Qt applications'
 arch=(x86_64)
 url='https://github.com/biglinux/bigstyle'
@@ -23,7 +23,7 @@ makedepends=(
   wayland-protocols
 )
 checkdepends=(python-cairo python-pytest)
-source=("git+$url.git#tag=v$pkgver")
+source=("git+$url.git")
 sha256sums=('SKIP')
 
 build() {
