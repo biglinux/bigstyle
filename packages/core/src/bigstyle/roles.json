@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "color": {
+    "roles": [
+      "bar",
+      "base",
+      "card",
+      "raised",
+      "well",
+      "ink",
+      "ink-2",
+      "stroke",
+      "accent",
+      "accent-text",
+      "on-accent",
+      "accent-container",
+      "on-accent-container",
+      "good",
+      "good-container",
+      "on-good-container",
+      "warn",
+      "warn-container",
+      "on-warn-container",
+      "bad",
+      "on-bad",
+      "bad-container",
+      "on-bad-container"
+    ],
+    "neutral_chroma": [0.006, 0.015],
+    "status_hues": {"good": 152, "warn": 70, "bad": 25},
+    "status_chroma": 0.14,
+    "container_chroma": {
+      "light": {"accent": 0.0481, "good": 0.0588, "warn": 0.0735, "bad": 0.0406},
+      "dark": {"accent": 0.1102, "good": 0.0607, "warn": 0.0601, "bad": 0.0789}
+    },
+    "tones": {
+      "light": {"accent": 45, "on-accent": 99, "container": 90, "on-container": 25},
+      "dark": {"accent": 78, "on-accent": 20, "container": 30, "on-container": 90}
+    },
+    "steps": {
+      "raised": {"light": 1, "dark": 4.5},
+      "well": {"light": -2, "dark": -2}
+    },
+    "floors": {
+      "body": {"ratio": 4.5, "more_contrast_ratio": 7.0, "lc": 75},
+      "label": {"ratio": 4.5, "more_contrast_ratio": 7.0, "lc": 60},
+      "secondary": {"ratio": 4.5, "more_contrast_ratio": 7.0, "lc": 64, "core": 85},
+      "non-text": {"ratio": 3.0, "more_contrast_ratio": 3.0, "lc": 30}
+    },
+    "pairs": [
+      {"text": "ink", "use": "body", "on": ["bar", "base", "card", "raised", "well"]},
+      {"text": "ink-2", "use": "secondary", "on": ["bar", "base", "card", "raised", "well"]},
+      {"text": "stroke", "use": "non-text", "on": ["bar", "base", "card", "raised", "well"]},
+      {"text": "accent", "use": "non-text", "on": ["bar", "base", "card", "raised", "well"]},
+      {"text": "accent-text", "use": "label", "on": ["base", "card"]},
+      {"text": "on-accent", "use": "label", "on": ["accent"]},
+      {"text": "on-accent-container", "use": "label", "on": ["accent-container"]},
+      {"text": "good", "use": "non-text", "on": ["bar", "base", "card", "raised", "well"]},
+      {"text": "on-good-container", "use": "label", "on": ["good-container"]},
+      {"text": "warn", "use": "non-text", "on": ["bar", "base", "card", "raised", "well"]},
+      {"text": "on-warn-container", "use": "label", "on": ["warn-container"]},
+      {"text": "bad", "use": "non-text", "on": ["bar", "base", "card", "raised", "well"]},
+      {"text": "on-bad", "use": "label", "on": ["bad"]},
+      {"text": "on-bad-container", "use": "label", "on": ["bad-container"]}
+    ]
+  },
+  "radius": {
+    "names": ["ctl", "card", "window", "float"],
+    "corners": {
+      "square": [0, 0, 0, 0],
+      "soft": [6, 8, 10, 8],
+      "round": [9, 12, 15, 12],
+      "very-round": [14, 19, 23, 19]
+    },
+    "pill": 999
+  },
+  "space": [4, 8, 12, 16, 24, 32],
+  "elevation": {
+    "rim": 0.068,
+    "shadows": [
+      {"y": 2, "blur": 4, "spread": 0},
+      {"y": 10, "blur": 24, "spread": -4},
+      {"y": 28, "blur": 56, "spread": -12}
+    ],
+    "light": {"rim": 0.094, "shade": "#101628", "shadow_alpha": [0.06, 0.14, 0.24], "top_light": 0, "veil": 0.35},
+    "dark": {"shade": "#000000", "shadow_alpha": [0.30, 0.40, 0.55], "top_light": 0.05, "veil": 0.55}
+  },
+  "motion": {
+    "mass": 1,
+    "springs": {
+      "efeito-rapido": {"damping_ratio": 1.0, "stiffness": 3800, "settles_ms": 150},
+      "efeito": {"damping_ratio": 1.0, "stiffness": 1600, "settles_ms": 231},
+      "espacial-rapido": {"damping_ratio": 0.9, "stiffness": 2800, "settles_ms": 158},
+      "espacial": {"damping_ratio": 0.9, "stiffness": 1400, "settles_ms": 224},
+      "expressivo": {"damping_ratio": 0.8, "stiffness": 1500, "settles_ms": 219}
+    },
+    "durations": {"rapido": "efeito-rapido", "efeito": "efeito"},
+    "curves": {"efeito": [0.29, 0.48, 0.03, 1]}
+  },
+  "glass_opacity": {"light": 88, "dark": 86},
+  "type": {
+    "family": "Noto Sans",
+    "monospace_family": "Noto Sans Mono",
+    "body_size": 14,
+    "styles": {
+      "display": {"classes": ["title-1"], "size": 32, "line": 40, "weight": 700, "tracking": -0.02},
+      "headline": {"classes": ["title-2"], "size": 22, "line": 28, "weight": 700, "tracking": -0.01},
+      "title": {"classes": ["title-3", "heading"], "size": 16, "line": 22, "weight": 700, "tracking": 0},
+      "label": {"classes": [], "size": 14, "line": 20, "weight": 500, "tracking": 0},
+      "body": {"classes": ["body"], "size": 14, "line": 20, "weight": 400, "tracking": 0},
+      "caption": {"classes": ["caption"], "size": 13, "line": 18, "weight": 400, "tracking": 0},
+      "reading": {"classes": [], "size": 19, "line": 24, "weight": 700, "tracking": 0, "unit_size": 13, "unit_weight": 500, "features": ["tnum"]},
+      "data": {"classes": [], "size": 13, "line": 18, "weight": 400, "tracking": 0, "monospace": true, "features": ["zero"]}
+    }
+  }
+}
