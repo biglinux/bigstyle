@@ -14,7 +14,7 @@ packages/gtk3-module/   the GTK 3 module: reloads the stylesheet live, asks for 
                         place of their shadow
 data/                   the desktop entry, the AppStream metadata, the icon and the user units
 po/                     the window's translations
-packaging/arch/         the PKGBUILD
+pkgbuild/               the PKGBUILD
 docs/user/              the command line, and what BigStyle changes on a desktop
 docs/                   theming notes for whoever edits the generators
 tools/theme_matrix/     the cross-toolkit renderer
@@ -155,11 +155,12 @@ until it is translated again.
 ## Build the packages
 
 ```sh
-cd packaging/arch && makepkg
+cd pkgbuild && makepkg
 ```
 
-The PKGBUILD builds the release tagged `v$pkgver` from GitHub, not your
-checkout. It makes two packages: `bigstyle`, the engine, the command and the
+The PKGBUILD builds the default branch from GitHub, not your checkout, and
+versions it by the date and time of the build, as other BigLinux packages
+are. It makes two packages: `bigstyle`, the engine, the command and the
 GTK 3 module, and `bigstylegui`, the window.
 
 ## Commits
