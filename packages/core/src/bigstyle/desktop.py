@@ -376,13 +376,18 @@ def style_plan(
         gtk3_user: Edit(ensure_import, _legacy_theme_kept),
         gtk4_user: Edit(lambda css: ensure_import(css, frame=True), _legacy_theme_kept),
     }
-    # Only where the compositor is in use: its file is not BigStyle's to create.
+    # Only where the compositor keeps a configuration: its file is not
+    # BigStyle's to create. One kept from an earlier session follows too, so
+    # the next session opens in the theme.
     compositor = compositor_config_path(paths)
     compositor_text = read_text(compositor)
     if compositor.is_file():
         keys = decorations(profile, window_radius(profile.corner_radius), depth)
         edits[compositor] = Edit(lambda text: with_decorations(text, keys))
-        compositor_text = with_decorations(compositor_text, keys)
+        try:
+            compositor_text = with_decorations(compositor_text, keys)
+        except ValueError as error:
+            raise ValueError(f"{compositor}: {error}") from error
     gtk4_reduced = generate_reduced_css(depth, gtk4=True)
     edits.update(
         firefox_edits(
@@ -928,6 +933,10 @@ def _put_contrast_back(paths: UserPaths) -> None:
     try:
         kept = paths.contrast_flip.read_text()
     except FileNotFoundError:
+        return
+    # GIO aborts the process on a schema it cannot find; the flip waits for a session that has it.
+    schemas = Gio.SettingsSchemaSource.get_default()
+    if schemas is None or schemas.lookup(A11Y_SCHEMA, True) is None:
         return
     _set_high_contrast(Gio.Settings.new(A11Y_SCHEMA), kept)
     atomic_remove(paths.contrast_flip)

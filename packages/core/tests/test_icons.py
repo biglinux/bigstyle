@@ -51,6 +51,9 @@ def tree(tmp_path: Path) -> dict[str, object]:
     # A family with no light sibling, which is why resolving has to fall back.
     _write(system, "Plainish", _icon_set("Plainish"))
     _write(system, "Plainish-dark", _icon_set("Plainish Dark"))
+    # Papirus spells its siblings with a capital.
+    _write(system, "Capital", _icon_set("Capital"))
+    _write(system, "Capital-Dark", _icon_set("Capital Dark"))
     # The fallback every other set inherits from: not a choice.
     _write(system, "Fallback", _icon_set("Fallback", hidden=True))
     # A cursor theme declares no directories, and that is the only reliable
@@ -169,6 +172,7 @@ def test_resolving_picks_the_suiting_sibling(
 
     assert resolve_icon_set("Papery", LIGHT, environment) == "Papery"  # type: ignore[arg-type]
     assert resolve_icon_set("Papery", DARK, environment) == "Papery-dark"  # type: ignore[arg-type]
+    assert resolve_icon_set("Capital", DARK, environment) == "Capital-Dark"  # type: ignore[arg-type]
 
 
 def test_resolving_falls_back_without_dark_sibling(

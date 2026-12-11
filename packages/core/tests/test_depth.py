@@ -27,6 +27,7 @@ from bigstyle.depth import (
 from bigstyle.gtk import generate_gtk3_css
 from bigstyle.model import AppearanceProfile, ColorRole, SurfaceOpacity, ThemeVariant
 from bigstyle.presets import COLOR_PRESETS, LIGHT_COLOR_PRESETS, ColorPreset, Intensity
+from bigstyle.relief import moulded_casts, raised_relief
 from bigstyle.transaction import UserPaths
 from gtk4_named import generate_gtk4_css
 
@@ -584,3 +585,13 @@ def test_raised_controls_keep_libadwaita_transitions() -> None:
     for found in lists:
         for prop in ("outline-color", "outline-width", "outline-offset", "box-shadow"):
             assert prop in found, found
+
+
+def test_moulded_controls_mute_their_casts() -> None:
+    """A disabled moulded button stands off its plane less, as every other look's does."""
+    tokens = derive_depth_tokens(
+        AppearanceProfile.defaults(ThemeVariant.LIGHT), DepthPreferences(look=Look.MOULDED)
+    )
+
+    assert raised_relief(tokens, muted=True) == moulded_casts(tokens, muted=True)
+    assert raised_relief(tokens, muted=True) != raised_relief(tokens)

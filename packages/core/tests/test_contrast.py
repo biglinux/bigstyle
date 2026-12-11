@@ -540,3 +540,48 @@ def test_mid_grey_planes_reach_seven(grey: str) -> None:
 
     for text, plane in text_pairs(contrasted, depth):
         assert contrast_ratio(text, plane) >= 7, (text, plane)
+
+
+_BACKGROUNDS = (
+    ColorRole.WINDOW_BG,
+    ColorRole.VIEW_BG,
+    ColorRole.CARD_BG,
+    ColorRole.DIALOG_BG,
+    ColorRole.POPOVER_BG,
+    ColorRole.SIDEBAR_BG,
+    ColorRole.HEADERBAR_BG,
+    ColorRole.HEADERBAR_BACKDROP,
+)
+
+
+@pytest.mark.parametrize(
+    ("layout", "planes"),
+    [
+        (
+            Layout.LAYERS,
+            {role: "#000000" for role in _BACKGROUNDS}
+            | {ColorRole.VIEW_BG: "#ffffff", ColorRole.HEADERBAR_FG: "#ffffff"},
+        ),
+        (
+            Layout.FLOATING,
+            {role: "#ffffff" for role in _BACKGROUNDS} | {ColorRole.SIDEBAR_BG: "#000000"},
+        ),
+    ],
+)
+def test_planes_at_black_and_white_end_the_search(
+    layout: Layout, planes: dict[ColorRole, str]
+) -> None:
+    """A pair short on a surface derived from a black and a white plane leaves nothing to move."""
+    profile = AppearanceProfile.defaults(ThemeVariant.LIGHT)
+    colors = dict(profile.colors) | planes
+
+    def stop(_number: int, _frame: object) -> None:
+        raise TimeoutError("high contrast never settled")
+
+    previous = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(20)
+    try:
+        high_contrast(profile.with_changes(colors=colors), DepthPreferences(layout=layout))
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)

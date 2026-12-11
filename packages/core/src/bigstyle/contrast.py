@@ -67,7 +67,8 @@ def high_contrast(profile: AppearanceProfile, depth: DepthPreferences) -> Appear
     role's plane, so a text is held against every painted plane on its own
     plane's side of mid grey, and against a control's fill on each, which
     darkens as the text does. Where black or white text is still short, the
-    planes on that side step away from it together. Every surface is opaque:
+    planes on that side step away from it together, until they reach black
+    or white; a pair still short then stays as close as they allow. Every surface is opaque:
     the ratio holds on the plane alone, not on the desktop seen through it.
     """
     contrasted = profile.with_changes(surface_opacity=SurfaceOpacity())
@@ -85,6 +86,11 @@ def high_contrast(profile: AppearanceProfile, depth: DepthPreferences) -> Appear
             dark = is_dark(colors[role])
             if dark in short:
                 colors[role] = mix("#000000" if dark else "#ffffff", colors[role], _PLANE_STEP)
+        if colors == contrasted.colors:
+            # The planes are as far as they go: a pair is short on a surface
+            # derived from two of them, such as a floating card between a
+            # black sidebar and a white window.
+            return contrasted
         contrasted = contrasted.with_changes(colors=colors)
 
 

@@ -103,15 +103,18 @@ def _elevated_variables(profile: AppearanceProfile, tokens: DepthTokens) -> str:
 """
 
 
-def on_the_mode_plane(css: str, depth: DepthPreferences, palette: str, plane: str) -> str:
-    """Point a compatibility rule at the mode's plane while the mode is on.
+def on_the_mode_plane(css: str, depth: DepthPreferences, plane: str, *palettes: str) -> str:
+    """Point a compatibility rule's `palettes` colors at the mode's plane while the mode is on.
 
     The application rules in :mod:`bigstyle.app_fixes` outrank any region
-    selector, so they carry the plane instead of the palette color.
+    selector, so they carry the plane instead of the palette color, in a
+    window out of focus too.
     """
     if not is_elevated(depth):
         return css
-    return css.replace(palette, plane)
+    for palette in palettes:
+        css = css.replace(palette, plane)
+    return css
 
 
 def _elevated_regions(tokens: DepthTokens, *, gtk4: bool) -> str:
@@ -525,12 +528,12 @@ switch:not(:checked) {{
 
 {state_selectors(indicator, (":checked",))},
 {state_selectors(indicator, (":indeterminate",))} {{
-  box-shadow: {round_relief(tokens)};
+  box-shadow: {round_relief(tokens, gtk4=gtk4)};
 }}
 
 switch > slider {{
   background-image: {dome_gradient(tokens)};
-  box-shadow: {round_relief(tokens)};
+  box-shadow: {round_relief(tokens, gtk4=gtk4)};
 }}
 
 {state_selectors(chrome_faced)} {{

@@ -160,6 +160,18 @@ def test_gtk3_thunar_shortcuts_use_sidebar_colors() -> None:
     assert ".shortcuts-pane" not in gtk4
 
 
+def test_gtk3_file_manager_sidebars_keep_the_elevated_plane_out_of_focus() -> None:
+    """Elevated lifts the sidebar plane; a window losing focus must not drop it back."""
+    gtk3 = generate_gtk3_css(
+        AppearanceProfile.defaults(ThemeVariant.LIGHT), DepthPreferences(look=Look.SOFT)
+    )
+    sidebars = gtk3[gtk3.index("scrolledwindow.nemo-places-sidebar") :]
+    sidebars = sidebars[: sidebars.index(".shortcuts-pane treeview.view:backdrop") + 200]
+
+    assert "@sidebar_backdrop_color" not in sidebars
+    assert "@sidebar_bg_color" not in sidebars
+
+
 def test_gtk3_paints_no_file_manager_divider() -> None:
     """The sidebar/content divider is the toolkit's, not a painted line of ours.
 

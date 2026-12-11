@@ -144,7 +144,10 @@ def resolve_icon_set(
     back matters: ``bigicons-papirus`` ships no light sibling, so a light theme
     has to be given the plain name rather than nothing at all.
     """
-    for candidate in (icon_theme_variant(base, profile), icon_set_base(base)):
+    family, variant = icon_set_base(base), icon_theme_variant(base, profile)
+    # Papirus spells its dark sibling `-Dark`.
+    candidates = (variant, f"{family}-Dark", family) if variant != family else (family,)
+    for candidate in candidates:
         if icon_set_installed(candidate, environment):
             return candidate
     return None

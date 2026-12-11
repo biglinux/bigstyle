@@ -488,7 +488,7 @@ def raised_relief(
     if tokens.recipe.moulded:
         return shadow_value(
             focus_collar() if focused else "",
-            moulded_casts(tokens, knob=knob, hover=hover, bar=clipped),
+            moulded_casts(tokens, knob=knob, hover=hover, muted=muted, bar=clipped),
         )
     if hover:
         highlight, edge, contact = (

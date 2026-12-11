@@ -179,6 +179,17 @@ def test_set_changes_one_key(
     assert _current(capsys) == {**before, **expected}
 
 
+def test_set_says_when_running_programs_were_not_told(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without a session bus nothing reaches the programs already open."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+
+    assert main(["set", "mode=dark"]) == 0
+
+    assert "pick the change up when they start" in capsys.readouterr().err
+
+
 def test_mode_wears_the_sibling(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

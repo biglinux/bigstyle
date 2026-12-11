@@ -297,13 +297,15 @@ def _set(paths: UserPaths, assignments: Sequence[str]) -> None:
         # Writing over a part that could not be read would replace it with defaults.
         if problems:
             raise RuntimeError("; ".join(problems))
-        apply_style(
+        told = apply_style(
             paths,
             changed.profile,
             depth=changed.depth,
             typography=None if changed.typography == appearance.typography else changed.typography,
             icon_set=changed.icon_set or None,
         )
+        if not told:
+            print("bigstyle: programs pick the change up when they start", file=sys.stderr)
         _warn_after_apply(changed.profile, changed.depth)
     if switched:
         set_blur_switch(paths, blur == "true")

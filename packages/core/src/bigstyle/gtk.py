@@ -392,7 +392,7 @@ def generate_gtk3_css(
     The application fixes are more specific than any region selector, so in
     Elevated they are pointed at the mode's plane rather than repeated.
     """
-    sidebar = ("@sidebar_bg_color", SIDEBAR_PLANE)
+    sidebar = (SIDEBAR_PLANE, "@sidebar_bg_color", "@sidebar_backdrop_color")
     return "".join(
         (
             f"{defines(profile, depth, gtk4=False, more_contrast=more_contrast)}\n",
