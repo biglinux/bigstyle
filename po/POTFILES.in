@@ -1,0 +1,15 @@
+packages/gui/src/bigstyle_gui/app.py
+packages/gui/src/bigstyle_gui/app_scheme.py
+packages/gui/src/bigstyle_gui/busy.py
+packages/gui/src/bigstyle_gui/cards.py
+packages/gui/src/bigstyle_gui/editor.py
+packages/gui/src/bigstyle_gui/failures.py
+packages/gui/src/bigstyle_gui/groups.py
+packages/gui/src/bigstyle_gui/icons_page.py
+packages/gui/src/bigstyle_gui/page.py
+packages/gui/src/bigstyle_gui/preview.py
+packages/gui/src/bigstyle_gui/profile_state.py
+packages/gui/src/bigstyle_gui/style_page.py
+packages/gui/src/bigstyle_gui/text_page.py
+packages/gui/src/bigstyle_gui/themes_page.py
+packages/gui/src/bigstyle_gui/window.py

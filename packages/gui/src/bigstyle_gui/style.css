@@ -1,0 +1,217 @@
+/* Loaded once for the application, in app.py, one step above the desktop's
+   own sheet. Every rule names a class of BigStyle's own, so it shapes these
+   components and nothing the desktop draws elsewhere. A button restyled here
+   sets its color too: the desktop sheet inks each button state for the face
+   it paints, the Tonal finish a checked one in the accent's foreground. */
+
+.page-title { font-weight: 700; padding: 0 6px; }
+
+/* The panel of color choices that apply to every theme. */
+.panel { padding: 4px 20px 14px; }
+.panel-row { padding: 16px 0; }
+.panel-foot { margin-top: 2px; }
+
+/* A choice drawn as a tile; the picked one is tinted and outlined. The radio
+   stays for screen readers and the keyboard, out of sight. */
+checkbutton.option {
+    min-height: 44px;
+    padding: 12px;
+    border-radius: 12px;
+    background-color: var(--card-bg-color);
+    box-shadow: inset 0 0 0 1px alpha(currentColor, 0.14);
+}
+checkbutton.option > radio {
+    opacity: 0;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    -gtk-icon-size: 0;
+}
+checkbutton.option:hover { background-color: color-mix(in oklab, var(--card-bg-color), currentColor 4%); }
+checkbutton.option:checked {
+    background-color: color-mix(in oklab, var(--card-bg-color), var(--accent-bg-color) 22%);
+    box-shadow: inset 0 0 0 2px var(--accent-color);
+}
+checkbutton.option:checked .option-name { font-weight: 700; }
+.option-check {
+    padding: 3px;
+    border-radius: 9999px;
+    -gtk-icon-size: 12px;
+    color: var(--accent-fg-color);
+    background-color: var(--accent-bg-color);
+    opacity: 0;
+}
+checkbutton.option:checked .option-check { opacity: 1; }
+/* Focus in the ink, apart from the accent that marks a choice. */
+checkbutton.option:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.option-detail { font-size: 0.9em; opacity: 0.78; }
+
+/* The option a group comes with. Its ink leans toward the window's text, so
+   it keeps 4.5:1 on the tint of a chosen tile. */
+.default-tag {
+    font-size: 0.78em;
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: 9999px;
+    color: color-mix(in oklab, var(--accent-color), var(--window-fg-color) 30%);
+    background-color: alpha(var(--accent-bg-color), 0.16);
+}
+
+/* Text that stands back from the rest, still at 4.5:1 on the window: the
+   toolkit's dim-label falls to about 3.2:1. */
+.secondary-text { opacity: 0.78; }
+
+/* Round color choices. */
+button.swatch,
+button.swatch:hover,
+button.swatch:active,
+button.swatch:checked {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 9999px;
+    color: var(--window-fg-color);
+    background: none;
+    box-shadow: none;
+}
+button.swatch:hover .swatch-paint { box-shadow: inset 0 0 0 1px alpha(currentColor, 0.3), 0 0 0 3px alpha(currentColor, 0.12); }
+button.swatch:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+button.swatch .swatch-paint {
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 9999px;
+    box-shadow: inset 0 0 0 1px alpha(currentColor, 0.3);
+}
+button.swatch .swatch-check { color: white; opacity: 0; -gtk-icon-shadow: 0 1px 2px alpha(black, 0.5); }
+button.swatch:checked .swatch-check { opacity: 1; }
+button.swatch:checked .swatch-paint { box-shadow: 0 0 0 2px var(--window-bg-color), 0 0 0 4px currentColor; }
+button.swatch.custom .swatch-paint {
+    background-image: conic-gradient(#e62d42, #ed5b00, #c88800, #3a944a, #2190a4, #3584e4, #9141ac, #d56199, #e62d42);
+}
+button.swatch.custom:checked .swatch-paint { background-image: none; }
+button.swatch .swatch-add {
+    padding: 4px;
+    border-radius: 9999px;
+    color: #1f2329;
+    background-color: alpha(white, 0.92);
+}
+button.swatch:checked .swatch-add { opacity: 0; }
+button.pill-choice,
+button.pill-choice:hover,
+button.pill-choice:active,
+button.pill-choice:checked {
+    min-height: 40px;
+    padding: 0 18px 0 3px;
+    border: none;
+    border-radius: 9999px;
+    color: var(--window-fg-color);
+    background: alpha(currentColor, 0.06);
+    box-shadow: none;
+}
+button.pill-choice:hover { background: alpha(currentColor, 0.1); }
+button.pill-choice:checked,
+button.pill-choice:checked:hover {
+    background: color-mix(in oklab, var(--window-bg-color), var(--accent-bg-color) 14%);
+    box-shadow: inset 0 0 0 2px currentColor;
+    font-weight: 700;
+}
+button.pill-choice:checked .swatch-check { opacity: 1; }
+button.pill-choice:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+button.pill-choice button.swatch { min-width: 34px; min-height: 34px; }
+button.pill-choice .swatch-paint { min-width: 32px; min-height: 32px; }
+
+/* A few steps of one value: a track with the chosen step lifted out of it. */
+.segments {
+    padding: 4px;
+    border-radius: 12px;
+    background-color: alpha(currentColor, 0.06);
+}
+.segments > button,
+.segments > button:hover,
+.segments > button:active,
+.segments > button:checked {
+    min-height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 9px;
+    color: var(--window-fg-color);
+    background: none;
+    box-shadow: none;
+    font-weight: 600;
+}
+.segments > button:hover { background: alpha(currentColor, 0.07); }
+.segments > button:checked,
+.segments > button:checked:hover {
+    background: color-mix(in oklab, var(--window-bg-color), var(--accent-bg-color) 16%);
+    box-shadow: inset 0 0 0 2px var(--accent-color);
+    font-weight: 700;
+}
+.segments > button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.segments > button:disabled { opacity: 0.5; }
+
+/* The theme gallery: each theme's two versions side by side. The picture is
+   the choice; the chosen one is ringed and badged, its name in bold. */
+.theme-card,
+.theme-card:hover,
+.theme-card:active {
+    padding: 0;
+    border: none;
+    border-radius: 14px;
+    color: var(--window-fg-color);
+    background: none;
+    box-shadow: none;
+}
+.theme-card .theme-thumb { box-shadow: 0 0 0 1px alpha(currentColor, 0.14), 0 1px 3px alpha(black, 0.08); }
+.theme-card:hover .theme-thumb { box-shadow: 0 0 0 2px alpha(currentColor, 0.3), 0 2px 8px alpha(black, 0.12); }
+.theme-card.selected .theme-thumb { box-shadow: 0 0 0 3px var(--accent-bg-color), 0 2px 8px alpha(black, 0.12); }
+.theme-card.selected .theme-name { font-weight: 700; }
+.theme-card:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.theme-check {
+    padding: 3px;
+    border-radius: 9999px;
+    -gtk-icon-size: 12px;
+    color: var(--accent-fg-color);
+    background-color: var(--accent-bg-color);
+    box-shadow: 0 0 0 2px var(--window-bg-color);
+}
+/* A cell only places its cards: no tint of its own, hovered or not. */
+.theme-gallery > flowboxchild { background: none; }
+button.new-theme { min-height: 64px; border-radius: 12px; }
+
+/* The pictures inside tiles. */
+.sample-plate { border-radius: 10px; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.1); }
+.size-sample { font-weight: 700; }
+.size-sample.size-10 { font-size: 1.6em; }
+.size-sample.size-12 { font-size: 1.9em; }
+.size-sample.size-14 { font-size: 2.2em; }
+.size-sample.size-16 { font-size: 2.5em; }
+
+/* Transparency: four sliders in a grid. */
+.scales { padding: 0; }
+.scale-cell { padding: 12px 14px; }
+/* Font rows: the row is the choice, a radio tinted and ticked when chosen. */
+.font-list > row { padding: 0; }
+.font-list > row.font-choice { padding: 10px 16px; }
+.font-list > row.font-choice.checked {
+    background-color: color-mix(in oklab, var(--card-bg-color), var(--accent-bg-color) 18%);
+}
+.font-list > row.font-choice.checked .font-name { font-weight: 700; }
+.font-check { color: var(--accent-color); opacity: 0; }
+.font-list > row.font-choice.checked .font-check { opacity: 1; }
+.font-sample { margin-top: 2px; }
+
+/* The Restore button a group shows while its settings differ. */
+button.restore { min-height: 32px; color: var(--accent-color); }
+
+/* The shade over the window while a change is written to the desktop. */
+.busy-shade { background-color: alpha(black, 0.35); }
+.busy-card {
+    padding: 28px 40px;
+    border-radius: 18px;
+    background-color: var(--popover-bg-color);
+    color: var(--popover-fg-color);
+    box-shadow: 0 6px 24px alpha(black, 0.3);
+}

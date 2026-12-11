@@ -1,0 +1,49 @@
+pkgbase = bigstyle
+	pkgdesc = One appearance for GTK and Qt applications
+	pkgver = 1.0.0
+	pkgrel = 1
+	url = https://github.com/biglinux/bigstyle
+	arch = x86_64
+	license = GPL-3.0-or-later
+	checkdepends = python-cairo
+	checkdepends = python-pytest
+	makedepends = gettext
+	makedepends = git
+	makedepends = gtk3
+	makedepends = gtk4
+	makedepends = libadwaita
+	makedepends = python
+	makedepends = python-build
+	makedepends = python-gobject
+	makedepends = python-installer
+	makedepends = python-uv-build
+	makedepends = wayland
+	makedepends = wayland-protocols
+	source = git+https://github.com/biglinux/bigstyle.git#tag=v1.0.0
+	sha256sums = SKIP
+
+pkgname = bigstyle
+	install = bigstyle.install
+	depends = adw-gtk-theme
+	depends = big-qt-theme
+	depends = big-qt-theme-qt5
+	depends = dconf
+	depends = glib2
+	depends = gsettings-desktop-schemas
+	depends = gtk3
+	depends = gtk4
+	depends = libadwaita
+	depends = python
+	depends = python-gobject
+	depends = wayland
+
+pkgname = bigstylegui
+	pkgdesc = Choose the BigStyle theme, finish, icons and fonts
+	depends = bigstyle=1.0.0-1
+	depends = glib2
+	depends = gtk4
+	depends = hicolor-icon-theme
+	depends = libadwaita
+	depends = python
+	depends = python-cairo
+	depends = python-gobject

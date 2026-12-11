@@ -1,0 +1,1 @@
+"""BigStyle graphical interface."""

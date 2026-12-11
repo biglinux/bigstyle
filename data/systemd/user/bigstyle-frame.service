@@ -1,0 +1,26 @@
+[Unit]
+Description=Give GTK 4 windows big-compositor's window frame
+# Every change to config.toml starts it, and a slider drag writes many: the
+# path unit's own trigger limit bounds the rate instead.
+StartLimitIntervalSec=0
+# The session imports XDG_CURRENT_DESKTOP before it starts this target, and
+# the frame and Firefox's menus are written for the session it names.
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bigstyle frame
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+# What `bigstyle frame` writes: the GTK 4 frame, BigStyle's lock, the menu
+# rule in Firefox's profiles, and dconf's runtime file, which the
+# high-contrast flip that has GTK 4 reread the frame opens for writing. Each
+# may be missing before the first apply.
+ProtectSystem=strict
+ReadWritePaths=-%E/gtk-4.0 -%S/bigstyle -%E/mozilla/firefox -%h/.mozilla/firefox -%t/dconf
+
+[Install]
+WantedBy=graphical-session.target

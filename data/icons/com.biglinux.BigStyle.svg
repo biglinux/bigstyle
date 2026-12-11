@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+ <defs><path id="w" d="M4.2 8.4H14.2A2.2 2.2 0 0 1 16.4 10.600000000000001V19.6A2.2 2.2 0 0 1 14.2 21.8H4.2A2.2 2.2 0 0 1 2 19.6V10.600000000000001A2.2 2.2 0 0 1 4.2 8.4Z"/><path id="hb" d="M2 10.6C2 9.4 3 8.4 4.2 8.4H14.2C15.4 8.4 16.4 9.4 16.4 10.6V11.4H2Z"/><path id="wd" d="M12.2 13.6L20.6 2.9C21 2.4 21.7 2.4 22 2.9C22.3 3.3 22.2 3.7 21.9 4L13.4 14.6C13 15.1 12.2 15 12 14.4C11.9 14.1 12 13.8 12.2 13.6Z"/><linearGradient id="fr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef1f5"/><stop offset="1" stop-color="#d9dfe7"/></linearGradient><linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a878ea"/><stop offset="1" stop-color="#7438c2"/></linearGradient><linearGradient id="wb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5361"/><stop offset=".45" stop-color="#1b2029"/><stop offset="1" stop-color="#0b0d12"/></linearGradient><radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6c2" stop-opacity=".95"/><stop offset=".4" stop-color="#f8c419" stop-opacity=".45"/><stop offset="1" stop-color="#f8c419" stop-opacity="0"/></radialGradient></defs>
+ <use xlink:href="#w" transform="translate(0 .9)" fill="#000" opacity=".18"/>
+ <use xlink:href="#w" transform="translate(0 .5)" fill="none" stroke="#000" stroke-opacity=".18" stroke-width=".5"/>
+ <use xlink:href="#w" transform="translate(0 .5)" fill="#4a5565"/>
+ <use xlink:href="#w" transform="translate(0 -.4)" fill="#ffffff"/>
+ <use xlink:href="#w" fill="url(#fr)"/>
+ <use xlink:href="#hb" fill="url(#hg)"/>
+ <path d="M4.2 9.2H14.2" stroke="#fff" stroke-opacity=".35" stroke-width=".4" stroke-linecap="round"/>
+ <path d="M4.2 8.4H14.2A2.2 2.2 0 0 1 16.4 10.600000000000001V19.6A2.2 2.2 0 0 1 14.2 21.8H4.2A2.2 2.2 0 0 1 2 19.6V10.600000000000001A2.2 2.2 0 0 1 4.2 8.4Z" fill="none" stroke="#7d8a9c" stroke-width=".45"/>
+ <path d="M3.58 13.60a0.62 0.62 0 1 0 1.24 0a0.62 0.62 0 1 0 -1.24 0Z" fill="#3584e4"/><path d="M5.20 13.60a0.62 0.62 0 1 0 1.24 0a0.62 0.62 0 1 0 -1.24 0Z" fill="#2190a4"/><path d="M6.82 13.60a0.62 0.62 0 1 0 1.24 0a0.62 0.62 0 1 0 -1.24 0Z" fill="#3a944a"/><path d="M8.44 13.60a0.62 0.62 0 1 0 1.24 0a0.62 0.62 0 1 0 -1.24 0Z" fill="#e5a50a"/><path d="M10.06 13.60a0.62 0.62 0 1 0 1.24 0a0.62 0.62 0 1 0 -1.24 0Z" fill="#ed5b00"/><path d="M11.68 13.60a0.62 0.62 0 1 0 1.24 0a0.62 0.62 0 1 0 -1.24 0Z" fill="#e62d42"/><path d="M3.15 13.60a1.05 1.05 0 1 0 2.10 0a1.05 1.05 0 1 0 -2.10 0Z" fill="none" stroke="#1b2029" stroke-width=".35"/>
+ <path d="M5.2 16.2H7.2A1.2 1.2 0 0 1 8.4 17.4V17.400000000000002A1.2 1.2 0 0 1 7.2 18.6H5.2A1.2 1.2 0 0 1 4 17.400000000000002V17.4A1.2 1.2 0 0 1 5.2 16.2Z" fill="#7438c2"/><path d="M6.30 17.40a0.9 0.9 0 1 0 1.80 0a0.9 0.9 0 1 0 -1.80 0Z" fill="#fff"/>
+ <path d="M4 20.4H11.4" stroke="#b9c2ce" stroke-width=".8" stroke-linecap="round"/>
+ <ellipse cx="21" cy="3.4" rx="3.2" ry="3.2" fill="url(#gl)"/>
+ <use xlink:href="#wd" transform="translate(0 .5)" fill="#000" opacity=".35"/>
+ <use xlink:href="#wd" transform="translate(-.25 -.25)" fill="#9aa6b6"/>
+ <use xlink:href="#wd" fill="url(#wb)"/>
+ <path d="M19.7 4L20.6 2.9C21 2.4 21.7 2.4 22 2.9C22.3 3.3 22.2 3.7 21.9 4L21 5.1Z" fill="#ffffff"/>
+ <path d="M13 13.6L19.8 5" stroke="#fff" stroke-opacity=".35" stroke-width=".4" stroke-linecap="round"/>
+ <path d="M18.20 5.40L18.75 7.45L20.80 8.00L18.75 8.55L18.20 10.60L17.65 8.55L15.60 8.00L17.65 7.45Z" fill="#f8c419"/><path d="M17.60 6.90L17.75 7.45L18.30 7.60L17.75 7.75L17.60 8.30L17.45 7.75L16.90 7.60L17.45 7.45Z" fill="#fff" opacity=".7"/>
+ <path d="M14.20 2.50L14.56 3.84L15.90 4.20L14.56 4.56L14.20 5.90L13.84 4.56L12.50 4.20L13.84 3.84Z" fill="#4a9cf0"/>
+ <path d="M21.70 10.70L22.02 11.88L23.20 12.20L22.02 12.52L21.70 13.70L21.38 12.52L20.20 12.20L21.38 11.88Z" fill="#f06b2a"/>
+ <path d="M10.60 5.40L10.85 6.35L11.80 6.60L10.85 6.85L10.60 7.80L10.35 6.85L9.40 6.60L10.35 6.35Z" fill="#e06aa8"/>
+ <path d="M16.20 2.40a0.4 0.4 0 1 0 0.80 0a0.4 0.4 0 1 0 -0.80 0ZM22.05 8.20a0.35 0.35 0 1 0 0.70 0a0.35 0.35 0 1 0 -0.70 0ZM12.05 8.60a0.35 0.35 0 1 0 0.70 0a0.35 0.35 0 1 0 -0.70 0Z" fill="#f8c419"/>
+</svg>

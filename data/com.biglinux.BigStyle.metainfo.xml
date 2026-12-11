@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.biglinux.BigStyle</id>
+  <name>BigStyle</name>
+  <summary>One appearance for GTK and Qt applications</summary>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      BigStyle gives GTK 3, GTK 4, Qt and the window title bars one appearance:
+      light or dark, a theme, an accent color, a text size, the finish of
+      buttons and bars, corners, transparency, icons and fonts, each reaching
+      the desktop as it is chosen.
+    </p>
+    <p>
+      Each group of settings can go back to how it comes in BigLinux, and the
+      bigstyle restore command puts back the desktop from before BigStyle was
+      first used.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.biglinux.BigStyle.desktop</launchable>
+  <provides>
+    <binary>bigstyle-gui</binary>
+  </provides>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/biglinux/bigstyle/main/docs/images/bigstyle-light.png</image>
+      <caption>Choosing a theme, its accent color and how light or dark the backgrounds are</caption>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://github.com/biglinux/bigstyle</url>
+  <url type="bugtracker">https://github.com/biglinux/bigstyle/issues</url>
+  <developer id="com.biglinux">
+    <name>BigLinux Team</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.0.0" date="2026-12-11">
+      <description>
+        <p>First stable release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

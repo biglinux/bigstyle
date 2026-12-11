@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["*"]
+
+permissions: {}
+
+jobs:
+  gates:
+    name: Tests, lint, types and rendered contracts
+    runs-on: ubuntu-latest
+    # A digest, so a run reads the image it was reviewed with; pacman -Syu updates it.
+    container: archlinux:latest@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899
+    steps:
+      - name: Install the toolkit the generators target
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git python python-gobject python-pytest python-pillow \
+            gtk3 gtk4 libadwaita ruff mypy xorg-server-xvfb \
+            base-devel pkgconf wayland wayland-protocols
+
+      - name: Record the toolkit baseline
+        run: pacman -Q gtk3 gtk4 libadwaita python
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Lint and format
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Types
+        run: mypy -p bigstyle -p bigstyle_gui
+
+      - name: Native libraries
+        run: |
+          make -C packages/gtk3-module CFLAGS="-O2 -Werror"
+
+      - name: Unit and generator tests
+        env:
+          PYTHONPATH: packages/core/src:packages/gui/src
+          GTK_A11Y: test
+        run: pytest -q
+
+      - name: Rendered GTK contract gallery
+        env:
+          PYTHONPATH: packages/core/src:packages/gui/src
+          GTK_A11Y: test
+          GSK_RENDERER: cairo
+          BIGSTYLE_CONTRACT_DISPLAY: "1"
+        run: |
+          # The gallery needs a display: string assertions cannot tell a
+          # selector that styles nothing from one that styles the wrong node.
+          xvfb-run -a pytest -q packages/core/tests/test_gtk_contract_gallery.py \
+            packages/core/tests/test_gtk_toolbar_gallery.py
+
+      - name: Upload rendered evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gallery-renders
+          path: /tmp/bigstyle-gallery
+          if-no-files-found: ignore

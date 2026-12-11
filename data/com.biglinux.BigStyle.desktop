@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=BigStyle
+Name[pt_BR]=BigStyle
+Comment=One appearance for GTK and Qt applications
+Comment[pt_BR]=Uma só aparência para aplicativos GTK e Qt
+Exec=bigstyle-gui
+Icon=com.biglinux.BigStyle
+Terminal=false
+StartupNotify=true
+Categories=Settings;DesktopSettings;
+Keywords=theme;style;color;appearance;font;icons;dark;GTK;Qt;
+Keywords[pt_BR]=tema;estilo;cor;aparência;fonte;ícones;escuro;GTK;Qt;
