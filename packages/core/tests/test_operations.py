@@ -27,6 +27,7 @@ from bigstyle.operations import (
     wanted_flatpak_access,
 )
 from bigstyle.presets import LIGHT_COLOR_PRESETS, Intensity
+from bigstyle.profile_library import save_profile_library
 from bigstyle.transaction import ApplyState, UserPaths, status
 from bigstyle.typography import Typography
 
@@ -489,6 +490,27 @@ def test_restore_without_apply_removes_the_library(
 
     assert not (paths.data_home / "bigstyle" / "schemes.css").exists()
     assert not list((paths.data_home / "gtksourceview-5" / "styles").glob("bigstyle-*.xml"))
+
+
+def test_unreadable_themes_keep_their_published_schemes(
+    home: tuple[UserPaths, dict[str, str]],
+) -> None:
+    """An apply goes ahead while the person's themes do not read, and leaves their schemes."""
+    paths, environment = home
+    mine = AppearanceProfile.defaults(ThemeVariant.DARK).with_changes(name="Mine")
+    save_profile_library(paths, lambda library: library.add(mine))
+    publish_schemes(paths)
+    styles = paths.data_home / "gtksourceview-5" / "styles"
+    published = sorted(styles.glob("bigstyle-user-*.xml"))
+    paths.profile_library.write_text("{")
+    profile = AppearanceProfile.defaults(ThemeVariant.LIGHT)
+
+    files, _settings = preview_style(paths, profile, FakeSettings(), environment)
+    apply_style(paths, profile, environment=environment, desktop=FakeSettings())
+
+    assert published
+    assert not set(published) & set(files)
+    assert sorted(styles.glob("bigstyle-user-*.xml")) == published
 
 
 @pytest.mark.parametrize("applied", [True, False])

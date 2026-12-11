@@ -37,11 +37,16 @@ _EFFECTS = "[effects]"
 _MARK = "# BigStyle, was "
 _UNSET = "unset"
 # A value is a TOML basic or literal string, which can hold `#`, or anything
-# else up to the comment.
-_VALUE = r"""(?P<value>"(?:[^"\\\n]|\\.)*"|'[^'\n]*'|[^#\n]*?)"""
-_KEY = re.compile(rf"^\s*(?P<key>[a-z_]+)\s*=\s*{_VALUE}\s*(?:#.*)?$")
+# else up to the comment. One opening a multiline string matches none, so an
+# edit of its key adds a second one, which `_readable` refuses. A key is bare
+# or quoted, which TOML reads as the same key.
+_VALUE = r"""(?P<value>"(?:[^"\\\n]|\\.)*"|'[^'\n]*'|(?!\s*(?:\"\"\"|\'\'\'))[^#\n]*?)"""
+_NAME = r"""(?P<quote>["']?)(?P<key>[a-z_]+)(?P=quote)"""
+_KEY = re.compile(rf"^\s*{_NAME}\s*=\s*{_VALUE}\s*(?:#.*)?$")
+# Any assignment, a value `_VALUE` does not follow included.
+_ANY_KEY = re.compile(rf"^\s*{_NAME}\s*=")
 # The same line in parts, so a value can be replaced and nothing else.
-_ASSIGNMENT = re.compile(rf"^(?P<head>\s*(?P<key>[a-z_]+)\s*=\s*){_VALUE}(?P<tail>\s*(?:#.*)?\n?)$")
+_ASSIGNMENT = re.compile(rf"^(?P<head>\s*{_NAME}\s*=\s*){_VALUE}(?P<tail>\s*(?:#.*)?\n?)$")
 
 
 def compositor_config_path(paths: UserPaths) -> Path:
@@ -161,8 +166,30 @@ def _header(line: str) -> str:
     """Return a table's header line as `[name]`, as TOML reads it: blanks around the name go."""
     text = line.split("#", 1)[0].strip()
     if text.startswith("[") and text.endswith("]"):
-        return f"[{text[1:-1].strip()}]"
+        name = text[1:-1].strip()
+        if len(name) > 1 and name[0] == name[-1] and name[0] in "\"'":
+            name = name[1:-1]
+        return f"[{name}]"
     return text
+
+
+def _readable(original: str, edited: str) -> str:
+    """Return `edited`, refusing it when TOML reads `original` but not it.
+
+    The line editor knows only the shapes BigStyle writes; a table or value
+    it cannot follow must not cost the compositor its whole configuration.
+    """
+    import tomllib  # only on a write: every apply imports this module
+
+    try:
+        tomllib.loads(original)
+    except tomllib.TOMLDecodeError:
+        return edited
+    try:
+        tomllib.loads(edited)
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"the edit would leave the configuration unreadable: {error}") from error
+    return edited
 
 
 def _section(lines: list[str], header: str = _SECTION) -> tuple[int, int] | None:
@@ -191,7 +218,7 @@ def with_decorations(text: str, values: Mapping[str, str]) -> str:
             [f"{_SECTION} {_MARK}{_UNSET}"]
             + [f"{key} = {value} {_MARK}{_UNSET}" for key, value in values.items()]
         )
-        return f"{body}\n\n{block}\n" if body else f"{block}\n"
+        return _readable(text, f"{body}\n\n{block}\n" if body else f"{block}\n")
     start, end = bounds
     for key, value in values.items():
         for index in range(start, end):
@@ -204,7 +231,7 @@ def with_decorations(text: str, values: Mapping[str, str]) -> str:
         else:
             lines.insert(start, f"{key} = {value} {_MARK}{_UNSET}")
             end += 1
-    return "\n".join(lines) + "\n"
+    return _readable(text, "\n".join(lines) + "\n")
 
 
 def without_decorations(text: str) -> str:
@@ -228,12 +255,12 @@ def without_decorations(text: str) -> str:
                 kept.append(f"{match.group('key')} = {found.strip()}")
             continue
         kept.append(head.rstrip() if mark else line)
-        if match:
+        if _ANY_KEY.match(line):
             added = None
     if added is not None:
         del kept[added]
     body = "\n".join(kept).rstrip("\n")
-    return f"{body}\n" if body else ""
+    return _readable(text, f"{body}\n" if body else "")
 
 
 def _table(text: str, header: str) -> dict[str, str]:
@@ -262,7 +289,7 @@ def _with_values(text: str, header: str, values: Mapping[str, str | None]) -> st
         if not added:
             return text
         body = text if not text or text.endswith("\n") else f"{text}\n"
-        return f"{body}\n{header}\n{added}" if body else f"{header}\n{added}"
+        return _readable(text, f"{body}\n{header}\n{added}" if body else f"{header}\n{added}")
     start, end = bounds
     missing = []
     for key, value in values.items():
@@ -279,7 +306,7 @@ def _with_values(text: str, header: str, values: Mapping[str, str | None]) -> st
         if not lines[start - 1].endswith("\n"):
             lines[start - 1] += "\n"
         lines[start:start] = missing
-    return "".join(lines)
+    return _readable(text, "".join(lines))
 
 
 def effects_blur(text: str) -> tuple[bool | None, bool]:

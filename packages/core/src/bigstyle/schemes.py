@@ -355,16 +355,15 @@ def library_files(
     """Return the library's files where programs read them; None for one to remove."""
     directory = data_home / "bigstyle"
     styles = data_home / "gtksourceview-5" / "styles"
-    files: dict[Path, bytes | None] = {
-        directory / "schemes.css": schemes_css(depth, schemes).encode(),
-        directory / "schemes.json": schemes_json(schemes).encode(),
-    }
+    files: dict[Path, bytes | None] = {directory / "schemes.json": schemes_json(schemes).encode()}
     for scheme in schemes:
         files[styles / f"{scheme.sourceview_id}.xml"] = sourceview_scheme(scheme).encode()
     # Only files BigStyle wrote: bigstyle-user-*, for a theme deleted since.
     if styles.is_dir():
         for stale in styles.glob("bigstyle-user-*.xml"):
             files.setdefault(stale, None)
+    # Last: `publish_library` takes its header as the whole library written.
+    files[directory / "schemes.css"] = schemes_css(depth, schemes).encode()
     return files
 
 

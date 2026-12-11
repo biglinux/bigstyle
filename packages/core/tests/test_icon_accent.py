@@ -129,10 +129,17 @@ def test_theme_name_is_one_directory(tmp_path: Path) -> None:
 
 
 def test_other_overlays_are_removed(tmp_path: Path) -> None:
+    """An overlay names itself and hides; a set a person installed under such a name does not."""
     icons = tmp_path / "icons"
     for name in ("Folders-accent-076678", "Folders-accent-3584e4", "Folders"):
         (icons / name).mkdir(parents=True)
-        (icons / name / "index.theme").write_text("[Icon Theme]\n")
+        (icons / name / "index.theme").write_text(f"[Icon Theme]\nName={name}\nHidden=true\n")
+    for name, index in (
+        ("Mine-accent-123456", "Name=Mine\nHidden=true\n"),
+        ("Shown-accent-654321", "Name=Shown-accent-654321\n"),
+    ):
+        (icons / name).mkdir()
+        (icons / name / "index.theme").write_text(f"[Icon Theme]\n{index}")
 
     stale = stale_overlays(tmp_path, keep=icons / "Folders-accent-076678")
 

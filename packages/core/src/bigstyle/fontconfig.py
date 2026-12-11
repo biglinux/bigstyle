@@ -14,6 +14,9 @@ MARKER_START = "<!-- BigStyle: font rendering. Change it in BigStyle, not here. 
 MARKER_END = "<!-- End of the BigStyle block. -->"
 
 _ROOT_CLOSE = "</fontconfig>"
+# XML allows blanks before the end tag's `>`; a comment can hold anything.
+_ROOT_END_TAG = re.compile(r"</fontconfig\s*>")
+_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 # What a file BigStyle creates holds besides its block: the least fontconfig parses.
 SKELETON = (
     '<?xml version="1.0"?>\n'
@@ -112,7 +115,9 @@ def merge_block(existing: str, block: str) -> str:
     was. A file without `</fontconfig>` is refused rather than repaired.
     """
     without = strip_block(existing)
-    closing = without.rfind(_ROOT_CLOSE)
+    # Comments blanked in place, so an end tag inside one is not the root's.
+    bare = _COMMENT.sub(lambda comment: " " * len(comment.group()), without)
+    closing = max((tag.start() for tag in _ROOT_END_TAG.finditer(bare)), default=-1)
     if closing < 0:
         raise ValueError("not a fontconfig file: no closing </fontconfig>")
     line_start = without.rfind("\n", 0, closing) + 1

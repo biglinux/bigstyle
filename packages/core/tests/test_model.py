@@ -172,6 +172,7 @@ def test_color_preset_round_trips(preset: ColorPreset) -> None:
         ("terminal_colors", ["#000000"] * 15),
         ("variant", "sepia"),
         ("schema_version", 9),
+        ("schema_version", True),
         ("colors", []),
         ("corner_radius", "9"),
         ("legacy_key", True),

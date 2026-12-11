@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from bigstyle.model import AppearanceProfile
+from bigstyle.model import MAX_PROFILE_NAME, AppearanceProfile
 from bigstyle.storage import (
     atomic_write,
     encode_json_document,
@@ -87,7 +87,7 @@ def save_profile_library(
     the caller read it (`bigstyle import-palette` while the window is open).
     A library that cannot be read is themes somebody made, not an empty one:
     `change` starts from an empty library, and the file is kept beside the new
-    one (`unreadable_library_path`) the first time it would be replaced.
+    one under the first free `unreadable_library_path` name.
     """
     path = paths.profile_library
     with writer_lock(paths.lock):
@@ -98,11 +98,15 @@ def save_profile_library(
         updated = change(current)
         if updated is current:
             return current
+        encoded = encode_json_document(updated.to_dict())
         if not readable:
             kept = unreadable_library_path(path)
-            if not kept.exists():
-                path.rename(kept)
-        atomic_write(path, encode_json_document(updated.to_dict()))
+            number = 1
+            while kept.exists():
+                number += 1
+                kept = path.with_name(f"{path.name}.unreadable-{number}")
+            path.rename(kept)
+        atomic_write(path, encoded)
         return updated
 
 
@@ -110,15 +114,16 @@ def unique_profile_name(name: str, existing_names: tuple[str, ...]) -> str:
     """Return `name`, numbered when another theme already uses it.
 
     `existing_names` holds every name in use, the built-in themes' too, so a
-    new theme never shadows another."""
-    base = name.strip()
+    new theme never shadows another. The name is cut to fit the longest a
+    theme can carry, number included."""
+    base = name.strip()[:MAX_PROFILE_NAME].rstrip()
     observed = {existing.casefold() for existing in existing_names}
-    if base.casefold() not in observed:
-        return base
-    suffix = 2
-    while f"{base} ({suffix})".casefold() in observed:
+    candidate, suffix = base, 1
+    while candidate.casefold() in observed:
         suffix += 1
-    return f"{base} ({suffix})"
+        number = f" ({suffix})"
+        candidate = f"{base[: MAX_PROFILE_NAME - len(number)].rstrip()}{number}"
+    return candidate
 
 
 def unreadable_library_path(path: Path) -> Path:

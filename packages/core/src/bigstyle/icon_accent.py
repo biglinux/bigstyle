@@ -91,6 +91,11 @@ def stale_overlays(data_home: Path, keep: Path | None) -> dict[Path, None]:
     for directory in root.iterdir():
         if directory == keep or not ACCENT_SUFFIX.search(directory.name) or directory.is_symlink():
             continue
+        # An overlay names itself and hides from pickers; a set a person
+        # installed under such a name is not BigStyle's to remove.
+        section = (read_index(directory) or {}).get("Icon Theme", {})
+        if section.get("Name") != directory.name or section.get("Hidden") != "true":
+            continue
         files = directory.rglob("*")
         stale.update(
             dict.fromkeys(path for path in files if path.is_file() and not path.is_symlink())

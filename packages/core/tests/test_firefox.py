@@ -149,6 +149,13 @@ def test_pref_line_comes_and_goes() -> None:
     assert with_pref("", False) == ""
 
 
+@pytest.mark.parametrize("mine", ["\n#nav-bar { color: red; }\n\n", "#nav-bar { color: red; }"])
+def test_files_needing_nothing_stay_as_found(mine: str) -> None:
+    """Restore takes out only what apply added, so apply changes no byte where it adds nothing."""
+    assert with_chrome(mine, "") == mine
+    assert with_pref(mine, False) == mine
+
+
 def test_every_profile_gets_both_files(tmp_path: Path) -> None:
     root = tmp_path / "mozilla"
     (root / "abc.default").mkdir(parents=True)

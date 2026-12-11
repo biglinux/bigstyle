@@ -130,7 +130,9 @@ def test_tenth_point_sizes_reach_toolkits() -> None:
     assert FontSpec.parse("Noto Sans,10.26,-1,5").size == 10.3
 
 
-@pytest.mark.parametrize("text", ["", "Noto Sans", "Noto Sans,ten,-1,5"])
+@pytest.mark.parametrize(
+    "text", ["", "Noto Sans", "Noto Sans,ten,-1,5", "Noto Sans,inf,-1,5", "Noto Sans,nan,-1,5"]
+)
 def test_non_font_value_is_refused(text: str) -> None:
     with pytest.raises(ValueError):
         FontSpec.parse(text)

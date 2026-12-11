@@ -200,7 +200,12 @@ def without_chrome(text: str) -> str:
 
 
 def with_chrome(text: str, rules: str) -> str:
-    """Return a userChrome sheet holding `rules` in BigStyle's block, or none when empty."""
+    """Return a userChrome sheet holding `rules` in BigStyle's block, or none when empty.
+
+    A sheet without the block that gets none stays byte for byte as it is.
+    """
+    if not rules and not _BLOCK.search(text):
+        return text
     kept = without_chrome(text).strip("\n")
     if not rules:
         return f"{kept}\n" if kept else ""
@@ -209,8 +214,11 @@ def with_chrome(text: str, rules: str) -> str:
 
 
 def without_pref(text: str) -> str:
-    """Return a user.js without the line BigStyle added."""
-    kept = "".join(line for line in text_lines(text) if line.strip() != _PREF)
+    """Return a user.js without the line BigStyle added; one without it as it is."""
+    lines = text_lines(text)
+    if all(line.strip() != _PREF for line in lines):
+        return text
+    kept = "".join(line for line in lines if line.strip() != _PREF)
     if not kept.strip():
         return ""
     return kept if kept.endswith("\n") else f"{kept}\n"
@@ -218,9 +226,9 @@ def without_pref(text: str) -> str:
 
 def with_pref(text: str, wanted: bool) -> str:
     """Return a user.js that lets userChrome sheets load while BigStyle needs one."""
-    kept = without_pref(text).rstrip("\n")
     if not wanted:
-        return f"{kept}\n" if kept else ""
+        return without_pref(text)
+    kept = without_pref(text).rstrip("\n")
     return f"{kept}\n{_PREF}\n" if kept else f"{_PREF}\n"
 
 

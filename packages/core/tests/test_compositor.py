@@ -262,6 +262,37 @@ def test_apply_edits_table_named_with_blanks() -> None:
     assert without_decorations(applied) == "[ decorations ]\ncorner_radius = 8\n"
 
 
+def test_quoted_names_are_the_table_and_key_they_spell() -> None:
+    """TOML reads `["effects"]` and `"blur"` as bare names: a second table would break the file."""
+    text = '["effects"]\n"blur" = false\n'
+
+    on = with_effects_blur(text, True)
+
+    assert on == '["effects"]\n"blur" = true\n'
+    assert tomllib.loads(on) == {"effects": {"blur": True}}
+
+
+@pytest.mark.parametrize(
+    ("line", "value"), [('rules = ["a", "b"]', ["a", "b"]), ('note = """\nhi\n"""', "hi\n")]
+)
+def test_restore_keeps_an_added_table_holding_a_key(line: str, value: object) -> None:
+    """A key BigStyle did not set keeps the table it sits in, whatever its value."""
+    applied = with_decorations("[input]\nrepeat = 25\n", FRAME) + f"{line}\n"
+
+    restored = without_decorations(applied)
+
+    key = line.split(" ", 1)[0]
+    assert tomllib.loads(restored) == {"input": {"repeat": 25}, "decorations": {key: value}}
+
+
+def test_edit_that_breaks_the_file_is_refused() -> None:
+    """A multiline value is one the line editor cannot follow; the file stays readable."""
+    text = '[decorations]\noutline_color = """#ff0000"""\n'
+
+    with pytest.raises(ValueError, match="unreadable"):
+        with_decorations(text, FRAME)
+
+
 def test_glow_and_shadows_change_in_place(tmp_path: Path) -> None:
     paths = UserPaths(tmp_path / "config", tmp_path / "data", tmp_path / "state")
     big = {"XDG_CURRENT_DESKTOP": "big-compositor:big"}

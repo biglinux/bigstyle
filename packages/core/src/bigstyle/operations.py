@@ -108,7 +108,7 @@ def apply_style(
             ) from error
     undo_contrast_flip(paths)
     desktop = desktop or GSettings(environment)
-    schemes = scheme_library(_user_profiles(paths))
+    schemes = scheme_library(_user_profiles(paths) or ())
     plan = _journaled_plan(
         paths, profile, depth, typography, icon_set, flatpak, environment, desktop, schemes
     )
@@ -137,9 +137,11 @@ def preview_style(
     """Return the files and desktop settings `apply_style(paths, profile)` would change."""
     depth = stored_depth(paths)
     desktop = desktop or GSettings(environment)
-    schemes = scheme_library(_user_profiles(paths))
+    user_profiles = _user_profiles(paths)
+    schemes = scheme_library(user_profiles or ())
     plan = _journaled_plan(paths, profile, depth, None, None, None, environment, desktop, schemes)
-    library = library_files(paths.data_home, depth, schemes)
+    # As `publish_schemes`: a library whose themes do not read stays as it is.
+    library = {} if user_profiles is None else library_files(paths.data_home, depth, schemes)
     return pending_changes(replace(plan, files={**plan.files, **library}), desktop)
 
 
@@ -215,19 +217,24 @@ def restore_style(
     return kept
 
 
-def publish_schemes(paths: UserPaths, depth: DepthPreferences | None = None) -> tuple[Scheme, ...]:
-    """Write the palette library with the person's own themes, and return it."""
-    user_profiles = _user_profiles(paths)
+def publish_schemes(paths: UserPaths, depth: DepthPreferences | None = None) -> None:
+    """Write the palette library with the person's own themes.
+
+    While their themes do not read, the library stays as it was last
+    published: an empty set would take every one of them out of it.
+    """
     with writer_lock(paths.lock):
-        return publish_library(paths.data_home, depth or stored_depth(paths), user_profiles)
+        user_profiles = _user_profiles(paths)
+        if user_profiles is not None:
+            publish_library(paths.data_home, depth or stored_depth(paths), user_profiles)
 
 
-def _user_profiles(paths: UserPaths) -> tuple[AppearanceProfile, ...]:
-    """Return the person's own themes; none while their library does not read."""
+def _user_profiles(paths: UserPaths) -> tuple[AppearanceProfile, ...] | None:
+    """Return the person's own themes; None while their library does not read."""
     try:
         return load_profile_library(paths.profile_library).profiles
     except OSError, ValueError:
-        return ()
+        return None
 
 
 def import_terminal_palette(
@@ -278,7 +285,9 @@ def import_terminal_palette(
         if same is not None:
             kept = same
             return library
-        taken = tuple(scheme.profile.name for scheme in scheme_library(library.profiles))
+        # The default themes are in no library, and `set theme=` picks them first.
+        defaults = (AppearanceProfile.defaults(variant).name for variant in ThemeVariant)
+        taken = (*defaults, *(scheme.profile.name for scheme in scheme_library(library.profiles)))
         kept = profile.with_changes(name=unique_profile_name(profile.name, taken))
         return library.add(kept)
 

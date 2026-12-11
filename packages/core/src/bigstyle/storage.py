@@ -29,7 +29,9 @@ class UnsupportedFormat(ValueError):
 def require_schema(path: Path, document: Mapping[str, Any], version: int) -> None:
     """Refuse a document another version of BigStyle wrote; one naming no version
     is left to its own validation."""
-    if document.get("schema_version", version) != version:
+    found = document.get("schema_version", version)
+    # JSON's `true` decodes to a bool, which equals 1.
+    if type(found) is not int or found != version:
         raise UnsupportedFormat(path)
 
 
@@ -103,8 +105,8 @@ def atomic_write(
     try:
         descriptor, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
         temporary = Path(temporary_name)
-        os.fchmod(descriptor, mode)
         with os.fdopen(descriptor, "wb", closefd=True) as stream:
+            os.fchmod(stream.fileno(), mode)
             stream.write(content)
             if durable:
                 stream.flush()
@@ -160,8 +162,14 @@ def save_profile(path: Path, profile: AppearanceProfile) -> None:
 
 
 def encode_json_document(document: dict[str, Any]) -> bytes:
-    """Encode one of BigStyle's JSON documents: sorted keys, so one value gives one file."""
-    return json.dumps(document, indent=2, sort_keys=True).encode() + b"\n"
+    """Encode one of BigStyle's JSON documents: sorted keys, so one value gives one file.
+
+    ValueError for one `load_json_object` would refuse to read back.
+    """
+    encoded = json.dumps(document, indent=2, sort_keys=True).encode() + b"\n"
+    if len(encoded) > MAX_PROFILE_BYTES:
+        raise ValueError(f"the document would pass {MAX_PROFILE_BYTES} bytes")
+    return encoded
 
 
 def encode_profile(profile: AppearanceProfile) -> bytes:

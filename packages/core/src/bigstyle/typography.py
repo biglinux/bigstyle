@@ -206,8 +206,8 @@ class FontSpec:
             raise ValueError(f"not a serialized font: {text!r}")
         try:
             size = round(float(fields[1]) * 10) / 10
-        except ValueError as error:
-            raise ValueError(f"font size is not a number: {text!r}") from error
+        except (ValueError, OverflowError) as error:
+            raise ValueError(f"font size is not a finite number: {text!r}") from error
         if not MIN_FONT_SIZE <= size <= MAX_FONT_SIZE:
             size = STOCK_SIZE
         return cls(family=fields[0], size=size, tail=tuple(fields[2:]) or _DEFAULT_TAIL)

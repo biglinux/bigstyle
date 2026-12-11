@@ -225,6 +225,8 @@ def test_removing_the_block_keeps_the_rest() -> None:
         "<fontconfig><dir>x</dir></fontconfig>",
         "<fontconfig><dir>x</dir>  </fontconfig>\n",
         "<fontconfig>\n</fontconfig>\n<!-- after the root -->\n",
+        "<fontconfig>\n</fontconfig>\n<!-- ends with </fontconfig> -->\n",
+        "<fontconfig>\n</fontconfig >\n",
     ],
 )
 def test_strip_undoes_merge(existing: str) -> None:

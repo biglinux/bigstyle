@@ -9,6 +9,7 @@ from typing import Any
 from bigstyle.color_math import normalize_hex
 
 SCHEMA_VERSION = 1
+MAX_PROFILE_NAME = 80
 MIN_CORNER_RADIUS = 0
 MAX_CORNER_RADIUS = 16
 MIN_SURFACE_OPACITY = 0
@@ -230,11 +231,12 @@ class AppearanceProfile:
         if not isinstance(self.name, str):
             raise TypeError("profile name must be a string")
         normalized_name = self.name.strip()
-        if not normalized_name or len(normalized_name) > 80:
-            raise ValueError("profile name must contain from 1 to 80 characters")
+        if not normalized_name or len(normalized_name) > MAX_PROFILE_NAME:
+            raise ValueError(f"profile name must contain from 1 to {MAX_PROFILE_NAME} characters")
         if any(not character.isprintable() for character in normalized_name):
             raise ValueError("profile name must not contain control characters")
-        if self.schema_version != SCHEMA_VERSION:
+        # JSON's `true` decodes to a bool, which equals 1.
+        if type(self.schema_version) is not int or self.schema_version != SCHEMA_VERSION:
             raise ValueError(f"unsupported schema version: {self.schema_version!r}")
         if not isinstance(self.variant, ThemeVariant):
             raise TypeError("variant must be ThemeVariant")

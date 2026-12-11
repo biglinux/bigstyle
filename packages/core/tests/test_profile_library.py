@@ -77,6 +77,43 @@ def test_save_keeps_an_unreadable_library(tmp_path: Path) -> None:
     assert unreadable_library_path(path).read_text() == '{"schema_version": 9, "profiles": []}'
     assert load_profile_library(path) == ProfileLibrary((mine,))
 
+    path.write_text('{"schema_version": 10, "profiles": []}')
+    save_profile_library(paths, lambda library: library.add(mine))
+
+    assert unreadable_library_path(path).read_text() == '{"schema_version": 9, "profiles": []}'
+    assert path.with_name(f"{path.name}.unreadable-2").read_text() == (
+        '{"schema_version": 10, "profiles": []}'
+    )
+
+
+def test_unreadable_library_gives_way_to_a_readable_one(tmp_path: Path) -> None:
+    """The library BigStyle writes in its place reads back, whatever mode the old one had."""
+    paths = _paths(tmp_path)
+    path = paths.profile_library
+    path.parent.mkdir(parents=True)
+    path.write_text('{"schema_version": 9, "profiles": []}')
+    path.chmod(0)
+    mine = AppearanceProfile.defaults(ThemeVariant.DARK).with_changes(name="Mine")
+    other = mine.with_changes(name="Other")
+
+    save_profile_library(paths, lambda library: library.add(mine))
+    save_profile_library(paths, lambda library: library.add(other))
+
+    assert load_profile_library(path) == ProfileLibrary((mine, other))
+
+
+def test_save_refuses_a_library_too_large_to_read_back(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    mine = AppearanceProfile.defaults(ThemeVariant.DARK).with_changes(name="Mine")
+    save_profile_library(paths, lambda library: library.add(mine))
+    before = paths.profile_library.read_bytes()
+    many = tuple(mine.with_changes(name=f"Mine {number}") for number in range(2000))
+
+    with pytest.raises(ValueError, match="bytes"):
+        save_profile_library(paths, lambda library: ProfileLibrary(many))
+
+    assert paths.profile_library.read_bytes() == before
+
 
 @pytest.mark.parametrize(
     "preset", [*LIGHT_COLOR_PRESETS, *COLOR_PRESETS], ids=lambda preset: preset.name
@@ -211,3 +248,14 @@ def test_unique_profile_name_never_silently_overwrites() -> None:
     assert unique_profile_name("High Contrast", existing) == "High Contrast (3)"
     assert unique_profile_name("high contrast", existing) == "high contrast (3)"
     assert unique_profile_name(" New ", existing) == "New"
+
+
+def test_numbered_name_fits_a_theme_name() -> None:
+    longest = "x" * 80
+
+    numbered = unique_profile_name(longest, (longest,))
+
+    assert numbered == f"{'x' * 76} (2)"
+    assert (
+        AppearanceProfile.defaults(ThemeVariant.DARK).with_changes(name=numbered).name == numbered
+    )
