@@ -200,7 +200,8 @@ class Programs:
 
 def _arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("out", type=Path)
+    # The XDG homes made under it must be absolute paths.
+    parser.add_argument("out", type=lambda text: Path(text).absolute())
     parser.add_argument(
         "--case", action="append", help="THEME[:LOOK]; repeat; default every theme, flat"
     )

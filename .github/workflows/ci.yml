@@ -17,8 +17,8 @@ jobs:
       - name: Install the toolkit the generators target
         run: |
           pacman -Syu --noconfirm --needed \
-            git python python-gobject python-pytest python-pillow \
-            gtk3 gtk4 libadwaita ruff mypy xorg-server-xvfb \
+            git python python-gobject python-pygobject-stubs python-cairo python-pytest python-pillow \
+            gtk3 gtk4 libadwaita ruff mypy mutter dbus \
             base-devel pkgconf wayland wayland-protocols
 
       - name: Record the toolkit baseline
@@ -55,13 +55,14 @@ jobs:
         run: |
           # The gallery needs a display: string assertions cannot tell a
           # selector that styles nothing from one that styles the wrong node.
-          xvfb-run -a pytest -q packages/core/tests/test_gtk_contract_gallery.py \
-            packages/core/tests/test_gtk_toolbar_gallery.py
-
-      - name: Upload rendered evidence on failure
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: gallery-renders
-          path: /tmp/bigstyle-gallery
-          if-no-files-found: ignore
+          # It measures pixels as a Wayland session draws them, so a headless
+          # compositor gives it one.
+          export XDG_RUNTIME_DIR=/tmp/runtime
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          dbus-run-session -- sh -ec '
+            mutter --headless --wayland --no-x11 --wayland-display=wayland-ci \
+              --virtual-monitor 1280x720 &
+            timeout 30 sh -c "until [ -S $XDG_RUNTIME_DIR/wayland-ci ]; do sleep 0.1; done"
+            WAYLAND_DISPLAY=wayland-ci pytest -q packages/core/tests/test_gtk_contract_gallery.py \
+              packages/core/tests/test_gtk_toolbar_gallery.py
+          '

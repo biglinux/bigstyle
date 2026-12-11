@@ -23,7 +23,7 @@ HEIGHT = 620
 
 # Presenting a window is how this harness gets real pixels, so it must never
 # run against a session someone is using: the windows would appear on their
-# desktop. A caller under Xvfb or a private compositor opts in explicitly.
+# desktop. A caller on a private compositor opts in explicitly.
 OPT_IN = "BIGSTYLE_CONTRACT_DISPLAY"
 
 
@@ -42,10 +42,14 @@ def force_color_scheme(dark: bool) -> None:
 
 
 def display_is_available() -> bool:
-    """Report whether a display dedicated to this harness is reachable."""
+    """Report whether a Wayland display dedicated to this harness is reachable.
+
+    The measurements hold for pixels as a Wayland session draws them; under
+    Xvfb they fail, so an X11 display alone skips.
+    """
     if os.environ.get(OPT_IN) != "1":
         return False
-    return bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
+    return bool(os.environ.get("WAYLAND_DISPLAY"))
 
 
 @dataclass(frozen=True, slots=True)

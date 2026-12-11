@@ -119,7 +119,8 @@ def render_case(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("out", type=Path)
+    # The XDG homes made under it must be absolute paths.
+    parser.add_argument("out", type=lambda text: Path(text).absolute())
     parser.add_argument("--theme", action="append", help="theme name; repeat; default all")
     parser.add_argument("--look", action="append", choices=[look.value for look in Look])
     parser.add_argument("--layout", action="append", choices=[layout.value for layout in Layout])

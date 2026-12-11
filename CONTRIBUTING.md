@@ -78,14 +78,10 @@ which the suites do not expect.
 env -u XDG_CURRENT_DESKTOP BIGSTYLE_CONTRACT_DISPLAY=1 GTK_A11Y=test pytest -q
 ```
 
-CI runs lint, types, the unit tests and the GTK contract and toolbar galleries,
-the galleries under Xvfb, which gives an X11 display:
-
-```sh
-BIGSTYLE_CONTRACT_DISPLAY=1 GTK_A11Y=test GSK_RENDERER=cairo \
-  xvfb-run -a pytest -q packages/core/tests/test_gtk_contract_gallery.py \
-  packages/core/tests/test_gtk_toolbar_gallery.py
-```
+CI runs lint, types, the unit tests and the GTK contract and toolbar galleries.
+The galleries measure pixels as a Wayland session draws them, so CI starts a
+headless Mutter for them (`.github/workflows/ci.yml`); under Xvfb, an X11
+display, their measurements do not hold.
 
 CI runs no other rendered suite. The window's tests in `packages/gui/tests`,
 the GTK 3 module's display tests and the other rendered tests in
