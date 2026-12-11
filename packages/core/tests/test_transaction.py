@@ -2,6 +2,7 @@ import errno
 import json
 import os
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from xml.etree import ElementTree
@@ -432,6 +433,33 @@ def test_unreadable_recorded_file_counts_at_cap(
     assert "ColorScheme=Big" in home["kdeglobals"].read_text()
 
 
+def test_baseline_past_a_shared_file_limit_still_reads(
+    paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The baseline is a record, read up to MAX_RECORD_BYTES like the journal."""
+    settings = FakeSettings()
+    apply(paths, _plan(home, "BigStyle"), settings)
+    monkeypatch.setattr(transaction, "MAX_CONFIG_BYTES", len(paths.baseline.read_bytes()) - 1)
+
+    apply(paths, _plan(home, "Other"), settings)
+    restore(paths, lambda _roots: {home["shared"]: _take_out("<!-- ours -->\n")}.get, settings)
+
+    assert status(paths) is ApplyState.NOT_APPLIED
+
+
+def test_edit_past_what_restore_reads_is_refused(
+    paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = _snapshot(home)
+    monkeypatch.setattr(transaction, "MAX_CONFIG_BYTES", len(home["shared"].read_bytes()))
+
+    with pytest.raises(ValueError, match="restore reads back"):
+        apply(paths, Plan(edits={home["shared"]: _append("<!-- ours -->\n")}), FakeSettings())
+
+    assert _snapshot(home) == before
+    assert status(paths) is ApplyState.NOT_APPLIED
+
+
 @pytest.mark.parametrize(
     "record",
     [
@@ -543,6 +571,75 @@ def test_crash_in_the_first_apply_leaves_none_applied(
 
     assert status(paths) is ApplyState.NOT_APPLIED
     assert _snapshot(home) == before
+
+
+def test_crash_before_the_first_journal_leaves_none_applied(
+    paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The baseline is written under the journal, so it never stands alone for an apply."""
+    save = transaction._save_record
+
+    def crash_at_the_journal(path: Path, record: dict[str, object]) -> None:
+        if path == paths.journal:
+            os._exit(9)
+        save(path, record)
+
+    child = os.fork()
+    if child == 0:
+        monkeypatch.setattr(transaction, "_save_record", crash_at_the_journal)
+        apply(paths, _plan(home, "BigStyle"), FakeSettings())
+        os._exit(0)
+    assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 9
+
+    assert status(paths) is ApplyState.NOT_APPLIED
+
+
+def test_failed_reapply_keeps_the_baseline_it_found(
+    paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = FakeSettings()
+    apply(paths, _plan(home, "BigStyle"), settings)
+    baseline = paths.baseline.read_bytes()
+    write = transaction._write
+
+    def refuse_the_new_file(path: Path, content: bytes | None) -> None:
+        if path == home["owned"].with_name("new"):
+            raise PermissionError(13, "Permission denied", str(path))
+        write(path, content)
+
+    monkeypatch.setattr(transaction, "_write", refuse_the_new_file)
+    plan = _plan(home, "BigStyle")
+    with pytest.raises(PermissionError):
+        apply(
+            paths,
+            replace(plan, files={**plan.files, home["owned"].with_name("new"): b"x"}),
+            settings,
+        )
+
+    assert paths.baseline.read_bytes() == baseline
+
+
+def test_crash_after_restore_leaves_none_applied(
+    paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Restore removes the baseline under its journal: once the journal goes, so has it."""
+    settings = FakeSettings()
+    apply(paths, _plan(home, "BigStyle"), settings)
+    remove = transaction.atomic_remove
+
+    def crash_once_the_journal_goes(path: Path, *, durable: bool = False) -> None:
+        remove(path, durable=durable)
+        if path == paths.journal:
+            os._exit(9)
+
+    child = os.fork()
+    if child == 0:
+        monkeypatch.setattr(transaction, "atomic_remove", crash_once_the_journal_goes)
+        restore(paths, lambda _roots: {home["shared"]: _take_out("<!-- ours -->\n")}.get, settings)
+        os._exit(0)
+    assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 9
+
+    assert status(paths) is ApplyState.NOT_APPLIED
 
 
 def test_unjournaled_first_apply_leaves_none_applied(

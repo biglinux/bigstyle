@@ -272,13 +272,26 @@ def _encoded(record: Mapping[str, Any]) -> bytes:
     return content.encode() + b"\n"
 
 
-def _save_record(path: Path, record: Mapping[str, Any]) -> None:
-    """Write a record `_load_record` reads back, or refuse before changing anything."""
+def _record_bytes(path: Path, record: Mapping[str, Any]) -> bytes:
+    """Return `record` as `_load_record` reads it back from `path`, or refuse it."""
     _check_record(path, record)
     encoded = _encoded(record)
     if len(encoded) > MAX_RECORD_BYTES:
         raise ValueError(f"{path} would pass the {MAX_RECORD_BYTES} bytes BigStyle reads back")
-    atomic_write(path, encoded, mode=0o600, durable=True)
+    return encoded
+
+
+def _write_record(path: Path, content: bytes | None) -> None:
+    """Write or remove a record, synced: recovery depends on the order records change in."""
+    if content is None:
+        atomic_remove(path, durable=True)
+    else:
+        atomic_write(path, content, mode=0o600, durable=True)
+
+
+def _save_record(path: Path, record: Mapping[str, Any]) -> None:
+    """Write a record `_load_record` reads back, or refuse before changing anything."""
+    _write_record(path, _record_bytes(path, record))
 
 
 def _load_record(path: Path) -> dict[str, Any]:
@@ -310,29 +323,30 @@ def _publish(
     contents: Mapping[Path, bytes | None],
     settings: Mapping[str, str | None],
     desktop: DesktopSettings,
-    *,
-    first: bool = False,
+    baseline: Mapping[str, Any] | None,
 ) -> None:
-    """Write `contents` and `settings` under a journal that can undo both.
+    """Write `contents`, `settings` and `baseline` under a journal that can undo all three.
 
-    The journal names its files under `roots`, the roots of the record they come from.
-    Undoing the `first` apply also removes the baseline it wrote.
+    The journal names its files under `roots`, the roots of the record they
+    come from. A `baseline` of None removes the one on disk.
     """
+    record = None if baseline is None else _record_bytes(paths.baseline, baseline)
+    previous_record = read_regular_file(paths.baseline, MAX_RECORD_BYTES)
     changed = {path: content for path, content in contents.items() if _read(path) != content}
     previous_settings = {key: desktop.read(key) for key in settings}
     changed_settings = {
         key: value for key, value in settings.items() if previous_settings[key] != value
     }
-    if not changed and not changed_settings:
+    if not changed and not changed_settings and record == previous_record:
         return
+    before = {str(path): _encode_bytes(_read(path)) for path in changed}
+    if record != previous_record:
+        before[str(paths.baseline)] = _encode_bytes(previous_record)
     _save_record(
         paths.journal,
         {
-            "roots": [*roots, str(paths.state_home)] if first else roots,
-            "files": {
-                **{str(path): _encode_bytes(_read(path)) for path in changed},
-                **({str(paths.baseline): None} if first else {}),
-            },
+            "roots": [*roots, str(paths.state_home)],
+            "files": before,
             "settings": {key: previous_settings[key] for key in changed_settings},
         },
     )
@@ -341,6 +355,8 @@ def _publish(
             _write(path, content)
         for key, value in changed_settings.items():
             desktop.write(key, value)
+        if record != previous_record:
+            _write_record(paths.baseline, record)
     except BaseException:
         _recover(paths, desktop)
         raise
@@ -366,7 +382,7 @@ def _recover(paths: UserPaths, desktop: DesktopSettings) -> bool:
         if unchanged:
             continue
         try:
-            _write(path, before)
+            (_write_record if path == paths.baseline else _write)(path, before)
         except (OSError, ValueError) as error:
             errors.append(error)
     for key, value in journal["settings"].items():
@@ -407,6 +423,10 @@ def _contents(plan: Plan) -> dict[Path, bytes | None]:
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         contents[path] = edited.encode() if edited else None
+    # Restore reads each shared file back as `read_text` does.
+    for path in [*plan.keys, *plan.edits]:
+        if len(contents[path] or b"") > MAX_CONFIG_BYTES:
+            raise ValueError(f"{path} would pass the {MAX_CONFIG_BYTES} bytes restore reads back")
     return contents
 
 
@@ -420,15 +440,17 @@ def pending_changes(
 
 
 def _check_restore_journal(
+    paths: UserPaths,
     baseline: Mapping[str, Any],
     contents: Mapping[Path, bytes | None],
     settings: Mapping[str, str | None],
 ) -> None:
     """Refuse an apply whose files restore could not journal, so restore never refuses for good.
 
-    Restore's journal holds the bytes of every file it changes, as this apply leaves them.
+    Restore's journal holds the bytes of every file it changes, as this apply
+    leaves them, and the baseline it removes.
     """
-    files: dict[str, str | None] = {}
+    files: dict[str, str | None] = {str(paths.baseline): _encode_bytes(_encoded(baseline))}
     unreadable = 0
     for name in dict.fromkeys([*baseline["files"], *baseline["keys"], *baseline["edits"]]):
         path = Path(name)
@@ -443,7 +465,7 @@ def _check_restore_journal(
             files[name] = ""
             unreadable += 1
     journal = {
-        "roots": baseline["roots"],
+        "roots": [*baseline["roots"], str(paths.state_home)],
         "files": files,
         "settings": {**baseline["settings"], **settings},
     }
@@ -553,17 +575,8 @@ def apply(paths: UserPaths, plan: Plan, desktop: DesktopSettings) -> None:
         baseline["roots"] = [
             root for root in roots if any(_lies_under(name, [root]) for name in named)
         ]
-        _check_record(paths.baseline, baseline)
-        _check_restore_journal(baseline, contents, plan.settings)
-
-        first = not paths.baseline.exists()
-        _save_record(paths.baseline, baseline)
-        try:
-            _publish(paths, baseline["roots"], contents, dict(plan.settings), desktop, first=first)
-        except BaseException:
-            if first:
-                atomic_remove(paths.baseline, durable=True)
-            raise
+        _check_restore_journal(paths, baseline, contents, plan.settings)
+        _publish(paths, baseline["roots"], contents, dict(plan.settings), desktop, baseline)
 
 
 def reapply_edits(paths: UserPaths, edits: Mapping[Path, Edit]) -> None:
@@ -650,8 +663,7 @@ def restore(
             displaced = baseline["displaced"].get(name, "")
             edited = take_out(read_text(path), displaced, name in created)
             contents[path] = None if edited is None else edited.encode()
-        _publish(paths, baseline["roots"], contents, baseline["settings"], desktop)
-        atomic_remove(paths.baseline, durable=True)
+        _publish(paths, baseline["roots"], contents, baseline["settings"], desktop, None)
         also()
         return kept
 
