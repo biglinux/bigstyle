@@ -1,0 +1,11 @@
+# The path unit gives GTK 4 windows big-compositor's frame whenever the
+# compositor's settings change, and the service writes it again at each
+# graphical login; every user's manager starts both. Upgrades leave the
+# enablement alone, so an administrator's `--global disable` holds.
+post_install() {
+    systemctl --global preset bigstyle-frame.path bigstyle-frame.service
+}
+
+pre_remove() {
+    systemctl --global disable bigstyle-frame.path bigstyle-frame.service
+}

@@ -1,0 +1,99 @@
+# Maintainer: BigLinux Team <dev@biglinux.com.br>
+
+pkgbase=bigstyle
+pkgname=(bigstyle bigstylegui)
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='One appearance for GTK and Qt applications'
+arch=(x86_64)
+url='https://github.com/biglinux/bigstyle'
+license=(GPL-3.0-or-later)
+makedepends=(
+  gettext
+  git
+  gtk3
+  gtk4
+  libadwaita
+  python
+  python-build
+  python-gobject
+  python-installer
+  python-uv-build
+  wayland
+  wayland-protocols
+)
+checkdepends=(python-cairo python-pytest)
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+  cd bigstyle
+  python -m build --wheel --no-isolation packages/core
+  python -m build --wheel --no-isolation packages/gui
+  make -C packages/gtk3-module
+  msgfmt -c po/pt_BR.po -o po/pt_BR.mo
+}
+
+check() {
+  cd bigstyle
+  pytest -q
+}
+
+package_bigstyle() {
+  install=bigstyle.install
+  depends=(
+    adw-gtk-theme
+    big-qt-theme
+    big-qt-theme-qt5
+    dconf
+    glib2
+    gsettings-desktop-schemas
+    gtk3
+    gtk4
+    libadwaita
+    python
+    python-gobject
+    wayland
+  )
+
+  cd bigstyle
+  python -m installer --destdir="$pkgdir" packages/core/dist/*.whl
+  # The palette library, for programs that give one window a scheme of its
+  # own: present before the first apply, which writes the user's copy over it.
+  PYTHONPATH="$pkgdir$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" \
+    python -m bigstyle.cli export-schemes "$pkgdir/usr/share"
+  # The design tokens, for programs outside Python to read.
+  install -Dm644 packages/core/src/bigstyle/roles.json "$pkgdir/usr/share/bigstyle/roles.json"
+  make -C packages/gtk3-module install DESTDIR="$pkgdir"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/user" \
+    data/systemd/user/bigstyle-frame.path data/systemd/user/bigstyle-frame.service
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/user-preset" data/systemd/user-preset/80-bigstyle.preset
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+package_bigstylegui() {
+  pkgdesc='Choose the BigStyle theme, finish, icons and fonts'
+  depends=(
+    "bigstyle=$pkgver-$pkgrel"
+    glib2
+    gtk4
+    hicolor-icon-theme
+    libadwaita
+    python
+    python-cairo
+    python-gobject
+  )
+
+  cd bigstyle
+  python -m installer --destdir="$pkgdir" packages/gui/dist/*.whl
+  install -Dm644 data/com.biglinux.BigStyle.desktop \
+    "$pkgdir/usr/share/applications/com.biglinux.BigStyle.desktop"
+  install -Dm644 data/com.biglinux.BigStyle.desktop \
+    "$pkgdir/usr/share/applications/bigcontrolcenter/com.biglinux.BigStyle.desktop"
+  install -Dm644 data/com.biglinux.BigStyle.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/com.biglinux.BigStyle.metainfo.xml"
+  install -Dm644 data/icons/com.biglinux.BigStyle.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.biglinux.BigStyle.svg"
+  install -Dm644 po/pt_BR.mo "$pkgdir/usr/share/locale/pt_BR/LC_MESSAGES/bigstyle.mo"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
