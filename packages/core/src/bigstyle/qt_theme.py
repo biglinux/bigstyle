@@ -18,9 +18,10 @@ from bigstyle.depth import (
 from bigstyle.kde import CONTRAST_SCHEME_NAME, menu_colors
 from bigstyle.keyfile import Changes
 from bigstyle.layout import PanelTokens, panel_tokens
-from bigstyle.model import AppearanceProfile
+from bigstyle.model import AppearanceProfile, ColorRole
 from bigstyle.palette import (
     HOVER_OVERLAY,
+    destructive_label,
     dim_opacity,
     edge_opacity,
     reading_opacity,
@@ -208,6 +209,9 @@ def qt_theme_changes(profile: AppearanceProfile, depth: DepthPreferences) -> Cha
             # The edge GTK's entries take in a flat look, where the fill alone
             # falls under 3:1; Elevated draws them its own.
             "EntryEdgeAlpha": "0" if is_elevated(depth) else str(edge_opacity(profile, depth)),
+            # A dialog's destructive answer, tinted as GTK's destructive-action.
+            "DestructiveTint": rgb_to_kde(profile.color(ColorRole.DESTRUCTIVE_BG)),
+            "DestructiveTintText": rgb_to_kde(destructive_label(profile, depth)),
             # Main windows and dialogs opened after the apply.
             "WindowOpacity": str(opacity.window),
             "MenuOpacity": str(opacity.menus),

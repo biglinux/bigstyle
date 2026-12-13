@@ -8,6 +8,7 @@ from bigstyle.color_math import contrast_ratio, mix, perceptual_lightness, rgb_t
 from bigstyle.depth import DepthPreferences, Look, derive_depth_tokens
 from bigstyle.kde import generate_kde_scheme
 from bigstyle.model import AppearanceProfile, ColorRole, SurfaceOpacity, ThemeVariant
+from bigstyle.palette import gtk4_color_variables
 from bigstyle.presets import COLOR_PRESETS, LIGHT_COLOR_PRESETS
 from bigstyle.qt_theme import qt_theme_changes
 from gtk4_named import generate_gtk4_css
@@ -341,3 +342,20 @@ def test_qt_entries_take_gtk_entry_edge(variant: ThemeVariant) -> None:
     assert qt_theme_changes(profile, FLAT)["Style"]["EntryEdgeAlpha"] == rule.group(1)
     elevated = DepthPreferences(look=Look.SOFT)
     assert qt_theme_changes(profile, elevated)["Style"]["EntryEdgeAlpha"] == "0"
+
+
+@pytest.mark.parametrize("variant", list(ThemeVariant))
+def test_qt_destructive_answer_takes_gtk_tint(variant: ThemeVariant) -> None:
+    profile = AppearanceProfile.defaults(variant)
+    tint = re.search(
+        r"button\.destructive-action:not\(\.flat\) \{\s*background-color: "
+        r"color-mix\(in srgb, (#[0-9a-f]{6}) 15%",
+        accessibility_css(profile, FLAT, gtk4=True),
+    )
+    label = re.search(
+        r"--destructive-color: (#[0-9a-f]{6});", gtk4_color_variables(profile, FLAT, "")
+    )
+    assert tint is not None and label is not None
+    style = qt_theme_changes(profile, FLAT)["Style"]
+    assert style["DestructiveTint"] == rgb_to_kde(tint.group(1))
+    assert style["DestructiveTintText"] == rgb_to_kde(label.group(1))
