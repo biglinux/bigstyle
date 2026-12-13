@@ -163,6 +163,12 @@ def _status_colors(
     return colors
 
 
+def destructive_label(profile: AppearanceProfile, depth: DepthPreferences) -> str:
+    """Return the label GTK 4 lays on a destructive button's tints at the stock contrast."""
+    colors = dict(_status_colors(profile, depth, gtk4=True, more_contrast=False))
+    return colors["destructive_color"]
+
+
 def text_pairs(profile: AppearanceProfile, depth: DepthPreferences) -> list[tuple[str, str]]:
     """Return each ink and a plane it is read on, the look's and the layout's planes included."""
     tokens = derive_depth_tokens(profile, depth)
