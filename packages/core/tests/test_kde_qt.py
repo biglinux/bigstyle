@@ -3,6 +3,7 @@
 import re
 
 import pytest
+from bigstyle.accessibility import accessibility_css
 from bigstyle.color_math import contrast_ratio, mix, perceptual_lightness, rgb_to_kde
 from bigstyle.depth import DepthPreferences, Look, derive_depth_tokens
 from bigstyle.kde import generate_kde_scheme
@@ -329,3 +330,14 @@ def test_qt_palette_raises_control_faces(variant: ThemeVariant) -> None:
     view = re.search(r"\[Colors:View\]\n(?:.*\n)*?BackgroundNormal=(\d+,\d+,\d+)", scheme)
     assert view is not None
     assert view.group(1) == rgb_to_kde(profile.color(ColorRole.VIEW_BG))
+
+
+@pytest.mark.parametrize("variant", list(ThemeVariant))
+def test_qt_entries_take_gtk_entry_edge(variant: ThemeVariant) -> None:
+    profile = AppearanceProfile.defaults(variant)
+    sheet = accessibility_css(profile, FLAT, gtk4=True)
+    rule = re.search(r"entry:not\(\.flat\):not\(:focus-within\) \{[^}]*currentColor (\d+)%", sheet)
+    assert rule is not None
+    assert qt_theme_changes(profile, FLAT)["Style"]["EntryEdgeAlpha"] == rule.group(1)
+    elevated = DepthPreferences(look=Look.SOFT)
+    assert qt_theme_changes(profile, elevated)["Style"]["EntryEdgeAlpha"] == "0"

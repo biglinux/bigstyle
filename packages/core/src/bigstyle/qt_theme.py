@@ -19,7 +19,13 @@ from bigstyle.kde import CONTRAST_SCHEME_NAME, menu_colors
 from bigstyle.keyfile import Changes
 from bigstyle.layout import PanelTokens, panel_tokens
 from bigstyle.model import AppearanceProfile
-from bigstyle.palette import HOVER_OVERLAY, dim_opacity, reading_opacity, sidebar_current_tint
+from bigstyle.palette import (
+    HOVER_OVERLAY,
+    dim_opacity,
+    edge_opacity,
+    reading_opacity,
+    sidebar_current_tint,
+)
 from bigstyle.relief import mould_weights, region_sweep_weights
 
 # big-qt-theme's KWin decoration; KWin names a plugin after its file.
@@ -199,6 +205,9 @@ def qt_theme_changes(profile: AppearanceProfile, depth: DepthPreferences) -> Cha
             # on, and the weight of the text color its edges are drawn in.
             "HighContrastColorScheme": CONTRAST_SCHEME_NAME,
             "HighContrastEdgeAlpha": str(high_contrast_edge(high_contrast(profile, depth), depth)),
+            # The edge GTK's entries take in a flat look, where the fill alone
+            # falls under 3:1; Elevated draws them its own.
+            "EntryEdgeAlpha": "0" if is_elevated(depth) else str(edge_opacity(profile, depth)),
             # Main windows and dialogs opened after the apply.
             "WindowOpacity": str(opacity.window),
             "MenuOpacity": str(opacity.menus),
