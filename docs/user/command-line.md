@@ -198,7 +198,9 @@ GTK 4 programs draw their own window corners. In big-compositor's session
 BigStyle gives them the compositor's: its corner radius and its square corners
 under fewer effects, read from `~/.config/big-compositor/config.toml` into
 `~/.config/gtk-4.0/bigstyle-frame.css`, and leaves their shadow and sides to
-the compositor, which draws them around every window. `frame` writes that file
+the compositor, which draws them around every window. A menu leaves its shadow
+to the compositor too, while the compositor draws one, and any other popover
+wears a soft shadow that needs no blur. `frame` writes that file
 again and has running GTK 4 programs read it. It also gives Firefox's menus
 the shadow rule of the session: in big-compositor's session the compositor
 draws a menu's shadow, and in any other Firefox draws its own, from its next

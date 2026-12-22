@@ -318,7 +318,12 @@ bars and dialogs go square, while menus, popovers, tooltips, cards and controls
 keep their corners, and so does `--bigstyle-corner-radius`, the control radius
 programs read. Otherwise a window takes `corner_radius`. In place of their own
 shadow they draw only a transparent band, the edges GTK resizes from, since
-the compositor would cut it anyway. Maximized, tiled and fullscreen windows
+the compositor would cut it anyway. A GTK 4 menu draws no shadow while the
+compositor draws menus' (`menu_shadow_size` and `menu_shadow_strength` above 0,
+effects not reduced): it would show twice along the side of its arrow, which the
+compositor's cut leaves. Other popovers, and menus when it draws none, wear
+libadwaita's shadow as unblurred layers, since each blur costs GTK a shader over
+the whole popover. Under high contrast they keep libadwaita's. Maximized, tiled and fullscreen windows
 keep the theme's square edges.
 
 GTK 4 windows read it from `bigstyle-frame.css` (`window_frame_css` in

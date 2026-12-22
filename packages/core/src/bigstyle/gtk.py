@@ -543,6 +543,45 @@ _FREE_WINDOW = (
 )
 
 
+# libadwaita's popover shadow without its two blurs, each a shader GTK compiles
+# and runs over the whole popover: its ring, then unblurred layers, each wider
+# and fainter, that add up to the same falloff. High contrast keeps
+# libadwaita's, with its stronger ring.
+_POPOVER_SHADOW = ",\n    ".join(
+    f"0 {y}px 0 {spread}px rgb(0 0 0 / {percent}%)"
+    for y, spread, percent in (
+        (0, 1, 5),
+        (1, 13, 0.6),
+        (1, 10, 0.4),
+        (1, 8, 0.5),
+        (1, 6, 1.0),
+        (1, 4, 1.3),
+        (1, 3, 1.4),
+        (1, 2, 1.7),
+        (1, 1, 1.8),
+        (1, 0, 1.8),
+    )
+)
+
+
+def _popover_css(menu_shadow: bool) -> str:
+    """Return the popovers' shadow, none for a menu where the compositor draws it.
+
+    Any other popover may take no grab, and the compositor draws a shadow only
+    around those that do, so it keeps one of its own.
+    """
+    rules = f"  popover > contents {{\n    box-shadow: {_POPOVER_SHADOW};\n  }}\n"
+    if menu_shadow:
+        rules += "  popover.menu > contents {\n    box-shadow: none;\n  }\n"
+    rules += (
+        "  .osd popover > contents,\n"
+        "  popover.touch-selection > contents,\n"
+        "  popover.magnifier > contents {\n"
+        "    box-shadow: 0 0 0 1px rgb(255 255 255 / 10%);\n  }\n"
+    )
+    return f"\n@media (prefers-contrast: no-preference) {{\n{rules}}}\n"
+
+
 def window_frame_css(frame: WindowFrame, square_outline: str) -> str:
     """Return the stylesheet that gives GTK 4 windows big-compositor's frame.
 
@@ -552,11 +591,13 @@ def window_frame_css(frame: WindowFrame, square_outline: str) -> str:
     The windows draw their own corners, so they wear the compositor's: the
     square outline (`generate_reduced_css`) while it squares its frames, else
     its radius; nothing for what the configuration leaves to the theme.
+    Popovers take a shadow that needs no blur (`_popover_css`).
     """
     css = square_outline if frame.square else ""
     if not frame.square and frame.radius is not None:
         css += f"\n{_FREE_WINDOW} {{\n  --window-radius: {frame.radius}px;\n}}\n"
-    return css + f"\n{_FREE_WINDOW} {{\n  box-shadow: 0 0 0 20px transparent;\n}}\n"
+    css += f"\n{_FREE_WINDOW} {{\n  box-shadow: 0 0 0 20px transparent;\n}}\n"
+    return css + _popover_css(frame.menu_shadow)
 
 
 _IMPORT_COMMENT = "/* Managed by BigStyle. */"
