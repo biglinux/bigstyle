@@ -9,12 +9,14 @@ comes in the `bigstyle` package; `bigstyle-gui`, the window, comes in
 ```sh
 bigstyle current
 bigstyle current --json
+bigstyle current --defaults
 bigstyle status
 bigstyle status --json
 ```
 
 `current` prints one `key=value` line per setting; `--json` prints one JSON
-object with the same keys. It also prints `blur` where the compositor has a
+object with the same keys. `--defaults` prints what a new desktop starts with,
+for the keys BigStyle has a value for. `current` also prints `blur` where the compositor has a
 blur switch, and in big-compositor's session its outline and shadows (see the
 tables below).
 
@@ -43,7 +45,8 @@ prints and `set` takes:
 | --- | --- |
 | `theme` | a theme's name, in any letter case; it brings its own scheme |
 | `mode` | `light` or `dark`: moves to the theme's sibling in that scheme |
-| `accent` | `theme` (the theme's own), `blue`, `teal`, `green`, `yellow`, `orange`, `red`, `pink`, `purple`, `slate`; `custom` for a color picked in the window, printed by `current` only |
+| `light_intensity`, `dark_intensity` | `soft`, `normal`, `strong`: how light the light themes and how dark the dark themes are |
+| `accent` | `theme` (the theme's own), `blue`, `teal`, `green`, `yellow`, `orange`, `red`, `pink`, `purple`, `slate`, or `#rrggbb`; `current` prints `custom` for a color without a name |
 | `accent_color` | the accent in use, as `#rrggbb`; printed by `current` only |
 | `style` | `flat`, `tonal`, `soft`, `moulded`, `glazed`: how buttons stand off the window (Finish in the window) |
 | `layout` | `integrated`, `floating`, `layers`: how the sidebar and the content sit against each other |
@@ -51,23 +54,29 @@ prints and `set` takes:
 | `window_button_size` | `small`, `normal`, `large` |
 | `corners` | `square`, `soft`, `round`, `very-round` |
 | `transparency` | `0` to `100`: percent of the desktop seen through every part |
+| `transparency_window`, `transparency_headerbar`, `transparency_sidebar`, `transparency_menus` | `0` to `100`, one part at a time; the header bar and the sidebar at most as transparent as the window |
 | `blur` | `true` or `false`: the compositor's own blur switch, only under big-compositor or KWin |
 | `text_size` | `normal`, `large`, `larger`, `largest` (10, 12, 14 and 16 points) |
+| `text_points` | `6` to `24`: the same size in points, in tenths |
+| `font` | the family of windows and menus, an installed one |
+| `document_fonts` | `true` or `false`: also in documents and pages that name no font |
+| `monospace_font` | the family of terminals and code, an installed one |
+| `monospace_points` | `6` to `24`, in tenths; `text_size` and `text_points` move it along |
+| `smoothing` | `true` or `false`: smooth the edges of letters |
+| `hinting` | `none`, `slight`, `medium`, `full`: how letters fit the screen's pixels |
+| `subpixel` | `none`, `rgb`, `bgr`, `vrgb`, `vbgr`: the order of the screen's colored stripes |
+| `font_dpi` | `96` to `192`, or `screen` for the screen's own |
 | `icons` | an installed icon set, such as `Papirus`; `current` prints it empty when none is named |
+| `flatpak` | `true` or `false`: Flatpak programs may read the style; until you turn it off, a change grants it |
 
 Every built-in theme has a sibling in the other scheme, so `mode=` moves
 Catppuccin Latte to Catppuccin Mocha. A theme you made has none and moves to
 Big Claro or Big Escuro.
 
-A theme is worn at the intensity the window's Themes page sets for its scheme:
-how light or dark its backgrounds are. `set` keeps both intensities and has no
-key for them.
-
 `transparency` sets the header bar, the sidebar, the content and the menus to
-one level, and `current` prints the most transparent of them. The window lets
-you set each part on its own, up to 20% unless you turn on Allow more than
-20%. Past 20%, text over a busy desktop falls under 4.5:1 contrast in most
-themes, so the command line allows what the window only allows on request.
+one level, and `current` prints the most transparent of them. Past 20%, text
+over a busy desktop falls under 4.5:1 contrast in most themes; the window
+allows that only on request, the command line always.
 
 `blur` changes the switch the compositor's own settings change:
 `[effects] blur` in big-compositor's `config.toml`, or KWin's blur effect. While
@@ -81,6 +90,8 @@ default. Elsewhere `set` refuses them.
 
 | Key | Values |
 | --- | --- |
+| `effects_reduced` | whether "Reduce visual effects" holds the blur, the glow and the shadows off; printed by `current` only |
+| `outline_color` | `#rrggbb`, or `accent` to follow the accent |
 | `outline_width` | `0` to `8`: pixels of the line around the window in use |
 | `outline_width_inactive` | `0` to `8`, for the other windows, without a glow |
 | `outline_glow` | `true` or `false`: a glow in the line's color, around it, or alone at width 0 |
@@ -102,15 +113,10 @@ no glow whatever these say.
 A key already at its value changes nothing, so setting back the values
 `current` printed before undoes a `set`, with these limits:
 
-- `current` prints corners and text size as the nearest named step. A value
-  chosen in the window between the steps (a radius from the theme editor, a
-  size in points) comes back as that step.
-- `current` prints the transparency of the most transparent part, and
-  `transparency=` gives that one level to every part. Parts set apart in the
-  window, such as menus more transparent than the rest, come back all at that
-  level.
-- An accent picked with the window's color chooser prints as `accent=custom`,
-  which `set` keeps as it is; `set` cannot pick that color again.
+- `current` prints corners as the nearest named step. A radius between the
+  steps, from a theme file, comes back as that step.
+- An accent without a name prints as `accent=custom`; set it again with the
+  color `accent_color` printed.
 - `icons` takes only an installed set. When `current` printed it empty,
   `set` cannot put that back.
 
@@ -141,6 +147,37 @@ name; `files`, the paths; and `settings`, the keys.
 chosen. It leaves the fonts as they are and keeps the icon set, in its light or
 dark version to suit the theme. `restore` puts back
 what the desktop held before the first apply.
+
+## List and keep themes
+
+```sh
+bigstyle themes
+bigstyle themes --json
+bigstyle show-theme >mine.json
+bigstyle show-theme Nord --accent '#8a2be2' >mine.json
+bigstyle save-theme mine.json
+bigstyle save-theme mine.json --replace Mine
+bigstyle icon-sets --json
+```
+
+`themes` lists the built-in themes, then yours. With `--json` each one holds
+its `name`, its `mode`, whether it is `builtin`, its `sibling` in the other
+mode, its `scheme` id, its `colors`, the same colors as `worn`: at your
+intensity and with your accent, and the sixteen `terminal` colors a terminal
+wearing it shows.
+
+`show-theme` prints the document of the theme in use, or of the one named, as
+`apply --profile` and `save-theme` read it. The name `-` reads a document from
+standard input. `--accent` gives it another accent, moved as far as it must to
+stay readable on the theme's colors.
+
+`save-theme` keeps a document as a theme of yours, without wearing it, and
+prints one JSON object: the `name` it got, numbered when another theme has it,
+and its `scheme` id. `--replace` writes it over a theme of yours; the programs
+that wear that theme follow it. A document of `-` is read from standard input.
+
+`icon-sets` lists the icon sets `set icons=` takes; with `--json`, each with the
+`label` it calls itself.
 
 ## Give one program a palette of its own
 

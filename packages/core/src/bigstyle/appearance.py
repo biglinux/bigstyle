@@ -4,6 +4,7 @@ The window and the command line read the desktop and change it through these
 functions, so a choice made in one is the choice the other shows.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 
@@ -39,7 +40,18 @@ from bigstyle.presets import (
 )
 from bigstyle.storage import load_profile
 from bigstyle.transaction import UserPaths
-from bigstyle.typography import MAX_FONT_SIZE, MIN_FONT_SIZE, FontFace, FontRole, Typography
+from bigstyle.typography import (
+    FONT_DPI_UNSET,
+    MAX_FONT_DPI,
+    MAX_FONT_SIZE,
+    MIN_FONT_DPI,
+    MIN_FONT_SIZE,
+    FontFace,
+    FontRole,
+    HintStyle,
+    SubpixelOrder,
+    Typography,
+)
 
 # One entry per setting the window offers, plus the theme itself: the units
 # the window marks while a change to them is being written.
@@ -210,6 +222,16 @@ def nearest_step(steps: tuple[NamedStep, ...], value: float) -> int:
     return min(range(len(steps)), key=lambda index: abs(steps[index].value - value))
 
 
+def installed_families() -> tuple[str, ...]:
+    """Return the font families installed, as fontconfig names them."""
+    import gi
+
+    gi.require_version("PangoCairo", "1.0")
+    from gi.repository import PangoCairo
+
+    return tuple(family.get_name() for family in PangoCairo.FontMap.get_default().list_families())
+
+
 def toolkit_font(description: str) -> FontFace | None:
     """Return the face a Pango font description names, or None when it names none."""
     import gi
@@ -376,6 +398,8 @@ def _border_follows(kept: AppearanceProfile, profile: AppearanceProfile) -> Appe
 KEYS = (
     "theme",
     "mode",
+    "light_intensity",
+    "dark_intensity",
     "accent",
     "style",
     "layout",
@@ -383,10 +407,37 @@ KEYS = (
     "window_button_size",
     "corners",
     "transparency",
+    "transparency_window",
+    "transparency_headerbar",
+    "transparency_sidebar",
+    "transparency_menus",
+    "outline_color",
     "text_size",
+    "text_points",
+    "font",
+    "document_fonts",
+    "monospace_font",
+    "monospace_points",
+    "smoothing",
+    "hinting",
+    "subpixel",
+    "font_dpi",
     "icons",
+    "flatpak",
 )
 MAX_TRANSPARENCY = MAX_SURFACE_OPACITY - MIN_SURFACE_OPACITY
+_TRANSPARENCY = "transparency_"
+_POINTS = re.compile(r"[0-9]{1,2}(\.[0-9])?")
+
+
+@dataclass(frozen=True, slots=True)
+class Offered:
+    """What `set` can name besides BigStyle's own choices: the person's themes, and what
+    is installed."""
+
+    user_profiles: tuple[AppearanceProfile, ...] = ()
+    icon_sets: tuple[str, ...] = ()
+    font_families: tuple[str, ...] = ()
 
 
 def transparency(appearance: Appearance) -> int:
@@ -397,29 +448,67 @@ def transparency(appearance: Appearance) -> int:
 
 def describe(appearance: Appearance) -> dict[str, object]:
     """Return every key the command line sets, plus the accent color in use."""
-    profile = appearance.profile
+    profile, depth, typography = appearance.profile, appearance.depth, appearance.typography
+    highlight = profile.color(ColorRole.HIGHLIGHT)
     if appearance.accent is None:
         accent = "theme"
     else:
-        # A color from the chooser has no name `set` takes; "custom" still
-        # differs from "theme", so `set accent=theme` gives the theme's own back.
+        # `set` takes such a color as `accent_color` spells it; "custom" differs
+        # from "theme", so `set accent=theme` gives the theme's own back.
         accent = next((name for name, color in ACCENTS if color == appearance.accent), "custom")
+    border = profile.window_border.color
+    dpi = typography.rendering.force_dpi
     return {
         "theme": profile.name,
         "mode": profile.variant.value,
+        "light_intensity": depth.light_intensity.value,
+        "dark_intensity": depth.dark_intensity.value,
         "accent": accent,
-        "accent_color": profile.color(ColorRole.HIGHLIGHT),
-        "style": appearance.depth.look.value,
-        "layout": appearance.depth.layout.value,
-        "window_buttons": appearance.depth.button_shape.value,
-        "window_button_size": appearance.depth.button_size.value,
+        "accent_color": highlight,
+        "style": depth.look.value,
+        "layout": depth.layout.value,
+        "window_buttons": depth.button_shape.value,
+        "window_button_size": depth.button_size.value,
         "corners": CORNER_STEPS[nearest_step(CORNER_STEPS, profile.corner_radius)].label,
         "transparency": transparency(appearance),
+        **{
+            f"{_TRANSPARENCY}{surface}": MAX_SURFACE_OPACITY - opacity
+            for surface, opacity in profile.surface_opacity.to_dict().items()
+        },
+        "outline_color": "accent" if border == highlight else border,
         "text_size": TEXT_SIZE_STEPS[
-            nearest_step(TEXT_SIZE_STEPS, appearance.typography.interface.size)
+            nearest_step(TEXT_SIZE_STEPS, typography.interface.size)
         ].label,
+        "text_points": typography.interface.size,
+        "font": typography.interface.family,
+        "document_fonts": typography.document_families,
+        "monospace_font": typography.monospace.family,
+        "monospace_points": typography.monospace.size,
+        "smoothing": typography.rendering.antialias,
+        "hinting": typography.rendering.hint_style.value,
+        "subpixel": typography.rendering.subpixel.value,
+        "font_dpi": "screen" if dpi == FONT_DPI_UNSET else dpi,
         "icons": appearance.icon_set,
+        "flatpak": appearance.flatpak.gtk_theme or appearance.flatpak.qt_colors,
     }
+
+
+def default_values() -> dict[str, object]:
+    """Return what each key holds on a new desktop, for the keys with a value of their own.
+
+    A theme, its scheme and the icons come from the system's settings.
+    """
+    appearance = Appearance(
+        AppearanceProfile.defaults(ThemeVariant.LIGHT),
+        DepthPreferences.defaults(),
+        Typography.defaults(),
+        FlatpakAccess.defaults(),
+        "",
+    )
+    values = describe(appearance)
+    for key in ("theme", "mode", "accent_color", "icons"):
+        del values[key]
+    return values
 
 
 def _choice(key: str, text: str, choices: tuple[str, ...]) -> str:
@@ -428,36 +517,71 @@ def _choice(key: str, text: str, choices: tuple[str, ...]) -> str:
     return text
 
 
-def _parsed(
-    key: str, text: str, user_profiles: tuple[AppearanceProfile, ...], icon_sets: tuple[str, ...]
-) -> str | int:
+_CHOICES: dict[str, tuple[str, ...]] = {
+    "mode": tuple(variant.value for variant in ThemeVariant),
+    "light_intensity": tuple(intensity.value for intensity in Intensity),
+    "dark_intensity": tuple(intensity.value for intensity in Intensity),
+    "style": tuple(look.value for look in Look),
+    "layout": tuple(layout.value for layout in Layout),
+    "window_buttons": tuple(shape.value for shape in ButtonShape),
+    "window_button_size": tuple(size.value for size in ButtonSize),
+    "corners": tuple(step.label for step in CORNER_STEPS),
+    "text_size": tuple(step.label for step in TEXT_SIZE_STEPS),
+    "document_fonts": ("true", "false"),
+    "smoothing": ("true", "false"),
+    "hinting": tuple(hint.value for hint in HintStyle),
+    "subpixel": tuple(order.value for order in SubpixelOrder),
+    "flatpak": ("true", "false"),
+}
+
+
+def _whole(key: str, text: str, lowest: int, highest: int, other: str = "") -> int:
+    if not (text.isascii() and text.isdigit() and lowest <= int(text) <= highest):
+        raise ValueError(
+            f"{key} must be a whole number from {lowest} to {highest}{other}: {text!r}"
+        )
+    return int(text)
+
+
+def _parsed(key: str, text: str, offered: Offered) -> str | float:
     """Return `text` as `describe` spells the value, or raise ValueError."""
     if key == "theme":
-        for entry in all_profile_entries(user_profiles):
+        for entry in all_profile_entries(offered.user_profiles):
             if entry.profile.name.casefold() == text.casefold():
                 return entry.profile.name
         raise ValueError(f"no theme is named {text!r}")
-    if key == "transparency":
-        if not (text.isascii() and text.isdigit() and int(text) <= MAX_TRANSPARENCY):
+    if key.startswith("transparency"):
+        return _whole(key, text, 0, MAX_TRANSPARENCY)
+    if key in ("text_points", "monospace_points"):
+        points = float(text) if _POINTS.fullmatch(text) else 0.0
+        if not MIN_FONT_SIZE <= points <= MAX_FONT_SIZE:
             raise ValueError(
-                f"transparency must be a whole number from 0 to {MAX_TRANSPARENCY}: {text!r}"
+                f"{key} must be from {MIN_FONT_SIZE} to {MAX_FONT_SIZE}, in tenths: {text!r}"
             )
-        return int(text)
+        return points
+    if key == "font_dpi":
+        if text == "screen":
+            return text
+        return _whole(key, text, MIN_FONT_DPI, MAX_FONT_DPI, " or screen")
+    if key in ("font", "monospace_font"):
+        if text not in offered.font_families:
+            raise ValueError(f"no font named {text!r} is installed")
+        return text
     if key == "icons":
-        if text not in icon_sets:
+        if text not in offered.icon_sets:
             raise ValueError(f"no icon set named {text!r} is installed")
         return text
-    choices = {
-        "mode": tuple(variant.value for variant in ThemeVariant),
-        "accent": ("theme", *(name for name, _color in ACCENTS)),
-        "style": tuple(look.value for look in Look),
-        "layout": tuple(layout.value for layout in Layout),
-        "window_buttons": tuple(shape.value for shape in ButtonShape),
-        "window_button_size": tuple(size.value for size in ButtonSize),
-        "corners": tuple(step.label for step in CORNER_STEPS),
-        "text_size": tuple(step.label for step in TEXT_SIZE_STEPS),
-    }
-    return _choice(key, text, choices[key])
+    if key in ("accent", "outline_color"):
+        words = ("theme", *(name for name, _color in ACCENTS)) if key == "accent" else ("accent",)
+        if text in words:
+            return text
+        try:
+            return normalize_hex(text)
+        except ValueError:
+            raise ValueError(
+                f"{key} must be one of {', '.join(words)}, or #rrggbb: {text!r}"
+            ) from None
+    return _choice(key, text, _CHOICES[key])
 
 
 # big-compositor's outline and shadows: its own settings, which the command
@@ -519,12 +643,59 @@ def spelled(value: object) -> str:
     return str(value)
 
 
-def with_values(
-    appearance: Appearance,
-    values: Mapping[str, str],
-    user_profiles: tuple[AppearanceProfile, ...],
-    icon_sets: tuple[str, ...],
-) -> Appearance:
+def _with_transparency(appearance: Appearance, key: str, level: int) -> Appearance:
+    """Set one part's transparency, or every part's for the bare key."""
+    opacity = MAX_SURFACE_OPACITY - level
+    if key == "transparency":
+        surfaces = SurfaceOpacity(opacity, opacity, opacity, opacity)
+    else:
+        part = key.removeprefix(_TRANSPARENCY)
+        surfaces = replace(appearance.profile.surface_opacity, **{part: opacity})
+        if surfaces.to_dict()[part] != opacity:
+            raise ValueError(
+                f"{key} can be at most transparency_window, "
+                f"{MAX_SURFACE_OPACITY - surfaces.window}: {level}"
+            )
+    profile = appearance.profile.with_changes(surface_opacity=surfaces)
+    return replace(appearance, profile=profile)
+
+
+def _with_type(appearance: Appearance, key: str, value: str | float) -> Appearance:
+    """Set one of the font keys."""
+    typography = appearance.typography
+    interface, monospace = typography.interface, typography.monospace
+    if key == "text_size":
+        size = next(step.value for step in TEXT_SIZE_STEPS if step.label == value)
+        return with_text_size(appearance, size)
+    if key == "text_points":
+        return with_text_size(appearance, float(value))
+    if key == "font":
+        face = FontFace(str(value), interface.size)
+        typography = typography.with_face(FontRole.INTERFACE, face).following_interface()
+    elif key == "monospace_font":
+        face = FontFace(str(value), monospace.size)
+        typography = typography.with_face(FontRole.MONOSPACE, face)
+    elif key == "monospace_points":
+        face = FontFace(monospace.family, float(value))
+        typography = typography.with_face(FontRole.MONOSPACE, face)
+    elif key == "document_fonts":
+        typography = replace(typography, document_families=value == "true")
+    else:
+        rendering = typography.rendering
+        if key == "smoothing":
+            rendering = replace(rendering, antialias=value == "true")
+        elif key == "hinting":
+            rendering = replace(rendering, hint_style=HintStyle(str(value)))
+        elif key == "subpixel":
+            rendering = replace(rendering, subpixel=SubpixelOrder(str(value)))
+        else:
+            dpi = FONT_DPI_UNSET if value == "screen" else int(value)
+            rendering = replace(rendering, force_dpi=dpi)
+        typography = replace(typography, rendering=rendering)
+    return replace(appearance, typography=typography)
+
+
+def with_values(appearance: Appearance, values: Mapping[str, str], offered: Offered) -> Appearance:
     """Return `appearance` with each key set as the window's control for it sets it.
 
     A key already at its value changes nothing, so the values `describe`
@@ -538,46 +709,58 @@ def with_values(
         current = describe(appearance)[key]
         if values[key] == spelled(current):
             continue
-        value = _parsed(key, values[key], user_profiles, icon_sets)
+        value = _parsed(key, values[key], offered)
         if value == current:
             continue
         profile, depth = appearance.profile, appearance.depth
         if key == "theme":
             entry = next(
-                entry for entry in all_profile_entries(user_profiles) if entry.profile.name == value
+                entry
+                for entry in all_profile_entries(offered.user_profiles)
+                if entry.profile.name == value
             )
             appearance = with_theme(appearance, entry)
         elif key == "mode":
-            appearance = with_variant(appearance, ThemeVariant(str(value)), user_profiles)
-        elif key == "accent":
-            appearance = with_chosen_accent(
-                appearance, dict(ACCENTS).get(str(value)), user_profiles
+            appearance = with_variant(appearance, ThemeVariant(str(value)), offered.user_profiles)
+        elif key in ("light_intensity", "dark_intensity"):
+            appearance = with_chosen_intensity(
+                appearance,
+                ThemeVariant(key.removesuffix("_intensity")),
+                Intensity(str(value)),
+                offered.user_profiles,
             )
+        elif key == "accent":
+            color = None if value == "theme" else dict(ACCENTS).get(str(value), str(value))
+            appearance = with_chosen_accent(appearance, color, offered.user_profiles)
         elif key == "style":
             appearance = replace(appearance, depth=replace(depth, look=Look(str(value))))
         elif key == "layout":
             appearance = replace(appearance, depth=replace(depth, layout=Layout(str(value))))
         elif key == "window_buttons":
-            appearance = replace(
-                appearance, depth=replace(depth, button_shape=ButtonShape(str(value)))
-            )
+            shape = ButtonShape(str(value))
+            appearance = replace(appearance, depth=replace(depth, button_shape=shape))
         elif key == "window_button_size":
-            appearance = replace(
-                appearance, depth=replace(depth, button_size=ButtonSize(str(value)))
-            )
+            size = ButtonSize(str(value))
+            appearance = replace(appearance, depth=replace(depth, button_size=size))
         elif key == "corners":
             radius = next(step.value for step in CORNER_STEPS if step.label == value)
             appearance = replace(appearance, profile=profile.with_changes(corner_radius=radius))
-        elif key == "transparency":
-            # One level for every part.
-            opacity = MAX_SURFACE_OPACITY - int(value)
-            profile = profile.with_changes(
-                surface_opacity=SurfaceOpacity(opacity, opacity, opacity, opacity)
-            )
-            appearance = replace(appearance, profile=profile)
-        elif key == "text_size":
-            size = next(step.value for step in TEXT_SIZE_STEPS if step.label == value)
-            appearance = with_text_size(appearance, size)
+        elif key.startswith("transparency"):
+            appearance = _with_transparency(appearance, key, int(value))
+        elif key == "outline_color":
+            color = profile.color(ColorRole.HIGHLIGHT) if value == "accent" else str(value)
+            border = WindowBorder(color)
+            appearance = replace(appearance, profile=profile.with_changes(window_border=border))
         elif key == "icons":
             appearance = replace(appearance, icon_set=str(value))
+        elif key == "flatpak":
+            access = appearance.flatpak.switched(value == "true")
+            if value == "true" and not (access.gtk_theme or access.qt_colors):
+                raise ValueError(
+                    "flatpak cannot be true: your Flatpak permissions refuse "
+                    + ", ".join(sorted(access.refused))
+                )
+            appearance = replace(appearance, flatpak=access)
+        else:
+            appearance = _with_type(appearance, key, value)
     return appearance

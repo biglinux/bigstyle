@@ -5,22 +5,33 @@ import json
 import os
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from bigstyle.app_schemes import set_app_scheme
 from bigstyle.appearance import (
     FRAME_KEYS,
     Appearance,
+    Offered,
+    all_profile_entries,
+    default_values,
     describe,
     describe_frame,
     frame_values,
+    installed_families,
     read_appearance,
     spelled,
     toolkit_font,
+    with_theme,
     with_values,
 )
 from bigstyle.blur import read_blur_switch, set_blur_switch
-from bigstyle.compositor import read_frame_effects, session_compositor, set_frame_effects
+from bigstyle.compositor import (
+    FrameEffects,
+    read_frame_effects,
+    session_compositor,
+    set_frame_effects,
+)
 from bigstyle.depth import DepthPreferences
 from bigstyle.desktop import GSettings, sync_frame
 from bigstyle.gtk import refused_roles
@@ -32,20 +43,27 @@ from bigstyle.operations import (
     import_terminal_palette,
     preview_style,
     restore_style,
+    save_theme,
     stored_depth,
+    wanted_flatpak_access,
 )
-from bigstyle.presets import counterpart
+from bigstyle.presets import counterpart, with_accent
 from bigstyle.profile_library import load_profile_library
 from bigstyle.qt_theme import decoration_changes, is_big_on_kwin
-from bigstyle.storage import load_profile
+from bigstyle.schemes import library as scheme_library
+from bigstyle.schemes import terminal_colors_for
+from bigstyle.storage import MAX_PROFILE_BYTES, encode_profile, load_profile, parse_profile
 from bigstyle.transaction import ApplyState, UserPaths, status
 
 _KEYS_HELP = """\
 keys, as `current` prints them and `set` takes them:
   theme         a theme's name; it brings its own scheme
   mode          light or dark; switching wears the theme's sibling in that scheme
+  light_intensity  soft, normal or strong: how light the light themes are
+  dark_intensity   soft, normal or strong: how dark the dark themes are
   accent        theme (the theme's own), blue, teal, green, yellow, orange, red,
-                pink, purple or slate; custom for another color (current only)
+                pink, purple, slate or #rrggbb; current prints custom for a color
+                without a name
   accent_color  the accent in use, as #rrggbb (current only)
   style         flat, tonal, soft, moulded or glazed: how buttons stand off the window
   layout        integrated, floating or layers: how the sidebar and the content
@@ -55,14 +73,31 @@ keys, as `current` prints them and `set` takes them:
   window_button_size  small, normal or large
   corners       square, soft, round or very-round
   transparency  0 to 100, percent of the desktop seen through every part
+  transparency_window, transparency_headerbar, transparency_sidebar,
+  transparency_menus
+                0 to 100, one part at a time; the header bar and the sidebar
+                can be at most as transparent as the window
   blur          true or false: the compositor's blur behind translucent parts,
                 the same switch as its own settings; only where it has one
   text_size     normal, large, larger or largest
+  text_points   6 to 24: the same size in points, in tenths
+  font          the family of windows and menus; set takes an installed one
+  document_fonts    true or false: also in documents and pages that name none
+  monospace_font    the family of terminals and code; set takes an installed one
+  monospace_points  6 to 24, in tenths; follows text_size and text_points
+  smoothing     true or false: smooth the edges of letters
+  hinting       none, slight, medium or full: how letters fit the pixels
+  subpixel      none, rgb, bgr, vrgb or vbgr: the order of the screen's stripes
+  font_dpi      96 to 192, or screen for the screen's own
   icons         the icon set in use, such as Papirus; empty when none is named.
                 set takes an installed one
+  flatpak       true or false: Flatpak programs may read the style
 
 big-compositor's outline and shadows, the same keys as its own settings; only
 in its session:
+  effects_reduced           whether the compositor's fewer effects hold the blur,
+                            the glow and the shadows off (current only)
+  outline_color             #rrggbb, or accent to follow the accent
   outline_width             0 to 8: pixels of the line around the window in use
   outline_width_inactive    0 to 8, for the other windows, without a glow
   outline_glow              true or false: a glow in the line's color
@@ -77,8 +112,8 @@ in its session:
   menu_shadow_strength      0 to 200: percent of libadwaita's popover shadow
 
 A key already at its value changes nothing. To undo a set, set the values
-current printed before it. Corners and text size come back as their nearest
-step, and transparency gives every part the level of the most transparent one.
+current printed before it, with accent_color as the accent when it printed
+custom. Corners come back as their nearest step.
 """
 
 
@@ -112,6 +147,11 @@ def _parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     current.add_argument("--json", action="store_true", help="print JSON")
+    current.add_argument(
+        "--defaults",
+        action="store_true",
+        help="print what a new desktop starts with, for the keys BigStyle has a value for",
+    )
 
     set_command = commands.add_parser(
         "set",
@@ -136,6 +176,24 @@ def _parser() -> argparse.ArgumentParser:
     )
     app_scheme.add_argument("app", help="program id, such as bigterminal")
     app_scheme.add_argument("scheme", nargs="?", help="scheme id; omit to follow the system")
+
+    themes = commands.add_parser("themes", help="list the themes, yours included")
+    themes.add_argument(
+        "--json", action="store_true", help="print JSON, with each theme's colors as worn"
+    )
+
+    show_theme = commands.add_parser("show-theme", help="print a theme's document")
+    show_theme.add_argument("name", nargs="?", help="a theme's name; omit for the one in use")
+    show_theme.add_argument("--accent", metavar="COLOR", help="give it this accent, as #rrggbb")
+
+    save = commands.add_parser(
+        "save-theme", help="keep a theme document as one of yours and print its name and scheme id"
+    )
+    save.add_argument("profile", type=Path, help="the document; - reads standard input")
+    save.add_argument("--replace", metavar="NAME", help="write it over this theme of yours")
+
+    icons = commands.add_parser("icon-sets", help="list the icon sets installed")
+    icons.add_argument("--json", action="store_true", help="print JSON")
 
     palette = commands.add_parser(
         "import-palette", help="keep a terminal palette as a theme and print its scheme id"
@@ -232,6 +290,9 @@ def _current(paths: UserPaths) -> tuple[Appearance, tuple[AppearanceProfile, ...
     problems += [
         f"the {part} settings could not be read: {error}" for part, error in unread.items()
     ]
+    if "flatpak" not in unread:
+        access = wanted_flatpak_access(paths, appearance.flatpak)
+        appearance = replace(appearance, flatpak=access)
     return appearance, user_profiles, problems
 
 
@@ -253,11 +314,6 @@ def _blur_switched(paths: UserPaths, blur: str) -> bool:
 
 def _frame_changes(paths: UserPaths, frame: dict[str, str]) -> dict[str, bool | int | str | None]:
     """Return the outline and shadow values of `frame` the compositor's file lacks."""
-    if session_compositor() != "big-compositor":
-        raise UsageError(
-            f"{next(iter(frame))}: this desktop's compositor has no outline or shadow"
-            " settings to set"
-        )
     try:
         wanted = frame_values(frame)
     except ValueError as error:
@@ -277,16 +333,26 @@ def _set(paths: UserPaths, assignments: Sequence[str]) -> None:
         if not equals:
             raise UsageError(f"expected KEY=VALUE: {assignment!r}")
         values[key] = value
+    assigned = tuple(values)
     # The blur, the outline and the shadows are the compositor's settings,
     # set apart from the theme.
     blur = values.pop("blur", None)
     frame = {key: values.pop(key) for key in FRAME_KEYS if key in values}
     switched = blur is not None and _blur_switched(paths, blur)
+    framing = next((key for key in (*frame, "outline_color") if key in assigned), None)
+    if framing is not None and session_compositor() != "big-compositor":
+        raise UsageError(
+            f"{framing}: this desktop's compositor has no outline or shadow settings to set"
+        )
     reframed = _frame_changes(paths, frame) if frame else {}
     appearance, user_profiles, problems = _current(paths)
-    icon_sets = tuple(entry.base for entry in installed_icon_sets()) if "icons" in values else ()
+    offered = Offered(
+        user_profiles,
+        tuple(entry.base for entry in installed_icon_sets()) if "icons" in values else (),
+        installed_families() if {"font", "monospace_font"} & set(values) else (),
+    )
     try:
-        changed = with_values(appearance, values, user_profiles, icon_sets)
+        changed = with_values(appearance, values, offered)
     except ValueError as error:
         raise UsageError(str(error)) from error
     if changed == appearance and not switched and not reframed:
@@ -304,6 +370,7 @@ def _set(paths: UserPaths, assignments: Sequence[str]) -> None:
             depth=changed.depth,
             typography=None if changed.typography == appearance.typography else changed.typography,
             icon_set=changed.icon_set or None,
+            flatpak=changed.flatpak,
         )
         if not told:
             print("bigstyle: programs pick the change up when they start", file=sys.stderr)
@@ -342,12 +409,111 @@ def _print_current(paths: UserPaths, *, as_json: bool) -> None:
         )
         effects = None
     if effects is not None:
+        values["effects_reduced"] = effects.held
         values.update(describe_frame(effects))
+    else:
+        del values["outline_color"]
+    _print_values(values, as_json=as_json)
+
+
+def _print_defaults(*, as_json: bool) -> None:
+    values = default_values()
+    if session_compositor() == "big-compositor":
+        values.update(describe_frame(FrameEffects()))
+    else:
+        del values["outline_color"]
+    _print_values(values, as_json=as_json)
+
+
+def _print_values(values: dict[str, object], *, as_json: bool) -> None:
     if as_json:
         print(json.dumps(values))
     else:
         for key, value in values.items():
             print(f"{key}={spelled(value)}")
+
+
+def _print_themes(paths: UserPaths, *, as_json: bool) -> None:
+    appearance, user_profiles, problems = _current(paths)
+    for problem in problems:
+        print(f"bigstyle: warning: {problem}", file=sys.stderr)
+    entries = all_profile_entries(user_profiles)
+    if not as_json:
+        for entry in entries:
+            print(entry.profile.name)
+        return
+    ids = {scheme.profile.name: scheme.id for scheme in scheme_library(user_profiles)}
+    names = {entry.profile.name for entry in entries}
+    listed = []
+    for entry in entries:
+        profile = entry.profile
+        sibling = counterpart(profile).name
+        listed.append(
+            {
+                "name": profile.name,
+                "mode": profile.variant.value,
+                "builtin": entry.is_builtin,
+                "sibling": sibling if entry.is_builtin and sibling in names else None,
+                "scheme": ids.get(profile.name),
+                "colors": dict(profile.colors),
+                "worn": dict(with_theme(appearance, entry).profile.colors),
+                "terminal": terminal_colors_for(profile),
+            }
+        )
+    print(json.dumps(listed))
+
+
+def _show_theme(paths: UserPaths, name: str | None, accent: str | None) -> None:
+    if name == "-":
+        profile = _profile_from_input()
+    else:
+        appearance, user_profiles, problems = _current(paths)
+        if name is None:
+            if problems:
+                raise RuntimeError("; ".join(problems))
+            profile = appearance.profile
+        else:
+            named = (entry.profile for entry in all_profile_entries(user_profiles))
+            found = next(
+                (theme for theme in named if theme.name.casefold() == name.casefold()), None
+            )
+            if found is None:
+                raise ValueError(f"no theme is named {name!r}")
+            profile = found
+    if accent is not None:
+        profile = with_accent(profile, accent)
+    sys.stdout.write(encode_profile(profile).decode())
+
+
+def _profile_from_input() -> AppearanceProfile:
+    """Return the theme document on standard input."""
+    return parse_profile(Path("-"), sys.stdin.buffer.read(MAX_PROFILE_BYTES + 1))
+
+
+def _save_theme(paths: UserPaths, document: Path, replaced: str | None) -> None:
+    profile = _profile_from_input() if document == Path("-") else load_profile(document)
+    saved = save_theme(paths, replaced, profile)
+    print(json.dumps({"name": saved.name, "scheme": saved.scheme}))
+    if saved.unpublished is not None:
+        print(
+            f"bigstyle: warning: programs cannot wear this theme yet: {saved.unpublished}",
+            file=sys.stderr,
+        )
+    if saved.unmoved is not None:
+        print(
+            "bigstyle: warning: the programs wearing this theme could not follow its new name: "
+            f"{saved.unmoved}",
+            file=sys.stderr,
+        )
+
+
+def _print_icon_sets(*, as_json: bool) -> None:
+    sets = installed_icon_sets()
+    if as_json:
+        print(json.dumps([{"name": entry.base, "label": entry.label} for entry in sets]))
+    else:
+        for entry in sets:
+            print(entry.base)
 
 
 def run(arguments: argparse.Namespace, paths: UserPaths) -> None:
@@ -357,7 +523,10 @@ def run(arguments: argparse.Namespace, paths: UserPaths) -> None:
         state = status(paths)
         print(json.dumps({"state": state.value}) if arguments.json else _STATUS_TEXT[state])
     elif command == "current":
-        _print_current(paths, as_json=arguments.json)
+        if arguments.defaults:
+            _print_defaults(as_json=arguments.json)
+        else:
+            _print_current(paths, as_json=arguments.json)
     elif command == "set":
         _set(paths, arguments.values)
     elif command == "preview":
@@ -382,6 +551,14 @@ def run(arguments: argparse.Namespace, paths: UserPaths) -> None:
     elif command == "app-scheme":
         set_app_scheme(paths, arguments.app, arguments.scheme)
         print(f"{arguments.app}: {arguments.scheme or 'follows the system style'}")
+    elif command == "themes":
+        _print_themes(paths, as_json=arguments.json)
+    elif command == "show-theme":
+        _show_theme(paths, arguments.name, arguments.accent)
+    elif command == "save-theme":
+        _save_theme(paths, arguments.profile, arguments.replace)
+    elif command == "icon-sets":
+        _print_icon_sets(as_json=arguments.json)
     elif command == "import-palette":
         colors = tuple(color.strip() for color in arguments.colors.split(","))
         print(

@@ -184,8 +184,10 @@ def load_json_object(path: Path, max_bytes: int = MAX_PROFILE_BYTES) -> dict[str
     the parser goes, or holds something other than an object.
     """
     encoded = read_regular_file(path, max_bytes)
-    if encoded is None:
-        return None
+    return None if encoded is None else _json_object(path, encoded)
+
+
+def _json_object(path: Path, encoded: bytes) -> dict[str, Any]:
     try:
         decoded = json.loads(encoded)
     except (ValueError, RecursionError) as error:
@@ -197,8 +199,16 @@ def load_json_object(path: Path, max_bytes: int = MAX_PROFILE_BYTES) -> dict[str
 
 def load_profile(path: Path) -> AppearanceProfile:
     """Load and validate a bounded profile."""
-    decoded = load_json_object(path)
-    if decoded is None:
+    encoded = read_regular_file(path)
+    if encoded is None:
         raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(path))
+    return parse_profile(path, encoded)
+
+
+def parse_profile(path: Path, encoded: bytes) -> AppearanceProfile:
+    """Validate the text of a profile; `path` names it in the ValueError it may raise."""
+    if len(encoded) > MAX_PROFILE_BYTES:
+        raise ValueError(f"file is larger than {MAX_PROFILE_BYTES} bytes: {path}")
+    decoded = _json_object(path, encoded)
     require_schema(path, decoded, SCHEMA_VERSION)
     return AppearanceProfile.from_dict(decoded)

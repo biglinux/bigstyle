@@ -1,10 +1,12 @@
 """Apply and restore a style, and keep the palette library current."""
 
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
+from bigstyle.app_schemes import rename_app_scheme
+from bigstyle.appearance import all_profile_entries
 from bigstyle.color_math import is_dark, mix
 from bigstyle.depth import DepthPreferences, load_depth_preferences
 from bigstyle.desktop import (
@@ -235,6 +237,64 @@ def _user_profiles(paths: UserPaths) -> tuple[AppearanceProfile, ...] | None:
         return load_profile_library(paths.profile_library).profiles
     except OSError, ValueError:
         return None
+
+
+@dataclass(frozen=True, slots=True)
+class SavedTheme:
+    """A theme of the person's own as saved, and what could not follow it."""
+
+    name: str
+    scheme: str
+    # What kept the palette library from being republished.
+    unpublished: Exception | None = None
+    # What kept the programs wearing a renamed theme from following it.
+    unmoved: Exception | None = None
+
+
+def save_theme(paths: UserPaths, original: str | None, profile: AppearanceProfile) -> SavedTheme:
+    """Save `profile` as a new theme, or in place of the one named `original`, and
+    republish the palette library so programs can wear it.
+
+    The name is made unique among every theme in the library on disk first.
+    Raises OSError or ValueError when the theme itself cannot be written.
+    """
+    saved, before = profile, ProfileLibrary()
+
+    def put(library: ProfileLibrary) -> ProfileLibrary:
+        nonlocal saved, before
+        before = library
+        taken = tuple(
+            entry.profile.name
+            for entry in all_profile_entries(library.profiles)
+            if original is None or entry.profile.name.casefold() != original.casefold()
+        )
+        saved = profile.with_changes(name=unique_profile_name(profile.name, taken))
+        return library.add(saved) if original is None else library.replace(original, saved)
+
+    updated = save_profile_library(paths, put)
+    scheme = _own_scheme_id(updated, saved.name)
+    unpublished: Exception | None = None
+    unmoved: Exception | None = None
+    try:
+        publish_schemes(paths)
+    except (OSError, ValueError) as error:
+        unpublished = error
+    if original is not None:
+        old = _own_scheme_id(before, original)
+        try:
+            if old != scheme:
+                rename_app_scheme(paths, old, scheme)
+        except (OSError, ValueError) as error:
+            unmoved = error
+    return SavedTheme(saved.name, scheme, unpublished, unmoved)
+
+
+def _own_scheme_id(library: ProfileLibrary, name: str) -> str:
+    return next(
+        scheme.id
+        for scheme in scheme_library(library.profiles)
+        if scheme.id.startswith("user-") and scheme.profile.name.casefold() == name.casefold()
+    )
 
 
 def import_terminal_palette(
