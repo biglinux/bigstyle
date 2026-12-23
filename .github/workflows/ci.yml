@@ -18,7 +18,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed \
             git python python-gobject python-pygobject-stubs python-cairo python-pytest python-pillow \
-            gtk3 gtk4 libadwaita ruff mypy mutter dbus \
+            rust gtk3 gtk4 libadwaita ruff mypy mutter dbus \
             base-devel pkgconf wayland wayland-protocols
 
       - name: Record the toolkit baseline
@@ -34,7 +34,13 @@ jobs:
           ruff format --check .
 
       - name: Types
-        run: mypy -p bigstyle -p bigstyle_gui
+        run: mypy -p bigstyle
+
+      - name: Rust window
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --workspace --all-targets --config 'build.warnings="deny"'
+          cargo test --locked --workspace
 
       - name: Native libraries
         run: |
@@ -42,13 +48,13 @@ jobs:
 
       - name: Unit and generator tests
         env:
-          PYTHONPATH: packages/core/src:packages/gui/src
+          PYTHONPATH: packages/core/src
           GTK_A11Y: test
         run: pytest -q
 
       - name: Rendered GTK contract gallery
         env:
-          PYTHONPATH: packages/core/src:packages/gui/src
+          PYTHONPATH: packages/core/src
           GTK_A11Y: test
           GSK_RENDERER: cairo
           BIGSTYLE_CONTRACT_DISPLAY: "1"

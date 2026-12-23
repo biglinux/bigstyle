@@ -1,0 +1,90 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/biglinux/bigstyle"
+
+[workspace.dependencies]
+bigstyle-ui = { path = "crates/bigstyle-ui" }
+adw = { version = "0.9", features = ["v1_9"], package = "libadwaita" }
+gettext-rs = { version = "0.8", features = ["gettext-system"] }
+gtk = { version = "0.11", features = ["v4_24"], package = "gtk4" }
+log = "0.4"
+pangocairo = "0.22"
+serde_json = "1"
+# The crates of big-gtk-kit, all at the revision BigDesktop pins, so the
+# desktop builds them once.
+big-gtk-kit = { git = "file:///code/big-gtk-kit", rev = "d46ad1e9fda3cc53f484ec1fca88be729e1bc335" }
+big-os-kit = { git = "file:///code/big-gtk-kit", rev = "d46ad1e9fda3cc53f484ec1fca88be729e1bc335" }
+big-testkit = { git = "file:///code/big-gtk-kit", rev = "d46ad1e9fda3cc53f484ec1fca88be729e1bc335" }
+
+[workspace.lints.rust]
+# An API its library replaced: read the docs of the locked version for the successor.
+deprecated = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.cargo]
+# A dependency nothing uses, build scripts' included: Cargo 1.100 judges it as it compiles
+# the default or every target (not `--lib` or `--tests` alone), and skips one that another
+# dependency also pulls in (`itoa` beside `serde_json`).
+unused_dependencies = "deny"
+
+[workspace.lints.clippy]
+# Stubs and leftovers: code that compiles and does nothing it claims.
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+# `process::exit` outside `main` runs no destructors: return an error up to `main`.
+exit = "deny"
+undocumented_unsafe_blocks = "deny"
+# A `SAFETY:` comment on safe code claims an invariant nothing relies on.
+unnecessary_safety_comment = "deny"
+# `expect` states the invariant; `?` reports a failure that can happen.
+unwrap_used = "deny"
+# An `#[allow]` or `#[expect]` says why, so the next reader can judge it.
+allow_attributes_without_reason = "deny"
+
+# A discarded error, a lock held through an `if let`, an `Instant` that panics.
+unused_result_ok = "warn"
+significant_drop_in_scrutinee = "warn"
+unchecked_time_subtraction = "warn"
+read_zero_byte_vec = "warn"
+path_buf_push_overwrite = "warn"
+debug_assert_with_mut_call = "warn"
+unused_peekable = "warn"
+
+# Work done for nothing.
+redundant_clone = "warn"
+implicit_clone = "warn"
+cloned_instead_of_copied = "warn"
+inefficient_to_string = "warn"
+unnecessary_join = "warn"
+manual_instant_elapsed = "warn"
+large_futures = "warn"
+cast_lossless = "warn"
+# once_cell and lazy_static where std's LazyLock and OnceLock serve.
+non_std_lazy_statics = "warn"
+
+# The `# Errors` and `# Panics` sections a public item's doc owes its caller.
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+
+# Tests that say why they are skipped, what panic they expect, and no `test_` prefix.
+ignore_without_reason = "warn"
+should_panic_without_expect = "warn"
+redundant_test_prefix = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# big-testkit builds big-image, which needs big-gtk-kit's copy of glycin; Cargo
+# reads [patch] only in the workspace it builds.
+[patch.crates-io]
+glycin = { git = "file:///code/big-gtk-kit", rev = "d46ad1e9fda3cc53f484ec1fca88be729e1bc335" }

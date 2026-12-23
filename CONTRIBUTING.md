@@ -8,7 +8,9 @@ pass, and where each part lives. What BigStyle does for a user is in the
 
 ```text
 packages/core/          the engine, the `bigstyle` command and their tests
-packages/gui/           the GTK 4 window, `bigstyle-gui`
+crates/bigstyle-ui/     the settings pages, a Rust library that talks to the `bigstyle` command;
+                        BigDesktop shows the same pages in its Settings
+crates/bigstyle-gui/    the GTK 4 window, `bigstyle-gui`, which shows them on any desktop
 packages/gtk3-module/   the GTK 3 module: reloads the stylesheet live, asks for blur, and under
                         big-compositor gives windows its corners and a transparent band in
                         place of their shadow
@@ -20,17 +22,19 @@ docs/                   theming notes for whoever edits the generators
 tools/theme_matrix/     the cross-toolkit renderer
 ```
 
-`packages/gui/src/big_gtk_kit` is a copy kept identical to the one the other
-BigLinux programs carry, so a change to it goes to every copy. Ruff and mypy
-skip it.
+The pages never read or write BigStyle's files: they ask `bigstyle current
+--json`, `themes --json` and `icon-sets --json`, and change settings with
+`bigstyle set`. What only one desktop has (its wallpaper, its compositor's
+options) belongs to that desktop, not to these pages.
 
 ## Run from a checkout
 
-You need Python 3.14 or newer, PyGObject, pycairo, GTK 3, GTK 4, libadwaita,
-the Wayland protocols and a C compiler. The window runs from the source tree:
+You need Python 3.14 or newer, PyGObject, GTK 3, GTK 4, libadwaita, the
+Wayland protocols, a C compiler and Rust. The window runs the `bigstyle`
+command it finds on `PATH`:
 
 ```sh
-python3 main.py
+cargo run -p bigstyle-gui
 ```
 
 > [!WARNING]
@@ -55,9 +59,12 @@ Run the whole gate before you send a change; CI runs the same steps in
 ```sh
 ruff check .
 ruff format --check .
-mypy -p bigstyle -p bigstyle_gui
+mypy -p bigstyle
 make -C packages/gtk3-module
 pytest -q
+cargo fmt --check
+cargo clippy --workspace --all-targets --config 'build.warnings="deny"'
+cargo test --workspace
 ```
 
 A test that needs a display skips itself until you ask for the rendered
@@ -83,8 +90,8 @@ The galleries measure pixels as a Wayland session draws them, so CI starts a
 headless Mutter for them (`.github/workflows/ci.yml`); under Xvfb, an X11
 display, their measurements do not hold.
 
-CI runs no other rendered suite. The window's tests in `packages/gui/tests`,
-the GTK 3 module's display tests and the other rendered tests in
+CI runs no other rendered suite. The window's display tests
+(`BIG_RUN_UI_SMOKE=1 cargo test --workspace -- --include-ignored`), the GTK 3 module's display tests and the other rendered tests in
 `packages/core/tests` run only where you start them. Before you open a pull
 request, run them all with the `env -u XDG_CURRENT_DESKTOP` command above, on a
 display of their own.
@@ -134,8 +141,7 @@ generators reach each toolkit and how to measure a change.
 ## Translations
 
 The window's strings are translated with gettext in `po/`. A new source file
-that holds translatable strings goes in `po/POTFILES.in`;
-`test_translation_coverage.py` fails while one is missing. The desktop entry
+that holds translatable strings goes in `po/POTFILES.in`. The desktop entry
 carries its translations in its own lines, such as `Comment[pt_BR]`.
 
 After a change to the window's strings, extract them again from the files
@@ -143,8 +149,8 @@ After a change to the window's strings, extract them again from the files
 from the top of the checkout:
 
 ```sh
-xgettext --files-from=po/POTFILES.in --language=Python --keyword=_ \
-  --from-code=UTF-8 --package-name=bigstyle --output=po/bigstyle.pot
+xgettext --files-from=po/POTFILES.in --language=Rust --keyword --keyword=tr \
+  --from-code=UTF-8 --no-wrap --sort-by-file --add-location=file --package-name=BigStyle --output=po/bigstyle.pot
 msgmerge --update --backup=none po/pt_BR.po po/bigstyle.pot
 msgfmt --check --output-file=/dev/null po/pt_BR.po
 ```
@@ -160,8 +166,8 @@ cd pkgbuild && makepkg
 
 The PKGBUILD builds the default branch from GitHub, not your checkout, and
 versions it by the date and time of the build, as other BigLinux packages
-are. It makes two packages: `bigstyle`, the engine, the command and the
-GTK 3 module, and `bigstylegui`, the window.
+are. It makes two packages: `bigstyle`, the engine, the command, the GTK 3
+module and the translations of the pages, and `bigstylegui`, the window.
 
 ## Commits
 

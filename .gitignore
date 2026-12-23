@@ -10,6 +10,7 @@ build/
 dist/
 pkg/
 /src/
+/target/
 *.pkg.tar.*
 *.log
 *.po~

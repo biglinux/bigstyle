@@ -9,5 +9,6 @@ Icon=com.biglinux.BigStyle
 Terminal=false
 StartupNotify=true
 Categories=Settings;DesktopSettings;
+NotShowIn=big-compositor;
 Keywords=theme;style;color;appearance;font;icons;dark;GTK;Qt;
 Keywords[pt_BR]=tema;estilo;cor;aparência;fonte;ícones;escuro;GTK;Qt;

@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The pages over a stand-in for the `bigstyle` command, which answers from
+//! files and writes down what it was asked.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+
+use big_testkit::harness::{pump_until, require_gtk_test};
+
+use super::*;
+
+const CURRENT: &str = r##"{"theme": "Nord", "mode": "dark", "accent": "theme",
+"accent_color": "#8cc4d4", "light_intensity": "normal", "dark_intensity": "normal",
+"style": "flat", "layout": "integrated", "corners": "round", "window_buttons": "circle",
+"window_button_size": "normal", "transparency_window": 0, "transparency_headerbar": 0,
+"transparency_sidebar": 0, "transparency_menus": 0, "text_points": 10.3, "font": "Sans",
+"document_fonts": false, "monospace_font": "Monospace", "monospace_points": 10,
+"smoothing": true, "hinting": "slight", "subpixel": "none", "font_dpi": "screen",
+"icons": "breeze", "flatpak": true}"##;
+const DEFAULTS: &str = r#"{"style": "flat", "corners": "round", "text_points": 10,
+"accent": "theme", "flatpak": true}"#;
+const THEMES: &str = r##"[
+{"name": "Snow", "mode": "light", "builtin": true, "sibling": "Nord", "scheme": "snow",
+ "colors": {}, "worn": {"window_bg_color": "#ffffff"}, "terminal": []},
+{"name": "Nord", "mode": "dark", "builtin": true, "sibling": "Snow", "scheme": "nord",
+ "colors": {}, "worn": {"window_bg_color": "#2e3440"}, "terminal": []},
+{"name": "Mine", "mode": "light", "builtin": false, "sibling": null, "scheme": "user-mine",
+ "colors": {}, "worn": {"window_bg_color": "#eeeeee"}, "terminal": []}]"##;
+
+/// A folder with the stand-in, removed with it.
+struct Fake(PathBuf);
+
+impl Fake {
+    fn new(name: &str) -> Self {
+        let folder =
+            std::env::temp_dir().join(format!("bigstyle-ui-{name}-{}", std::process::id()));
+        fs::create_dir_all(&folder).expect("a folder for the stand-in");
+        let fake = Self(folder);
+        fake.answer("current", CURRENT);
+        fake.answer("defaults", DEFAULTS);
+        fake.answer("themes", THEMES);
+        let at = fake.0.display();
+        let script = format!(
+            "#!/bin/sh\ncase \"$1 $2\" in\n'current --defaults') cat '{at}/defaults' ;;\n\
+             current*) cat '{at}/current' ;;\nthemes*) cat '{at}/themes' ;;\n\
+             *) printf '%s\\n' \"$*\" >>'{at}/asked'\n\
+             [ ! -e '{at}/refusal' ] || {{ cat '{at}/refusal' >&2; exit 2; }} ;;\nesac\n"
+        );
+        let program = fake.0.join("bigstyle");
+        fs::write(&program, script).expect("the stand-in");
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("runnable");
+        fake
+    }
+
+    fn answer(&self, what: &str, printed: &str) {
+        fs::write(self.0.join(what), printed).expect("an answer");
+    }
+
+    fn asked(&self) -> Vec<String> {
+        fs::read_to_string(self.0.join("asked"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn style(&self) -> Style {
+        let program = self.0.join("bigstyle");
+        let style = Style::new(move || Some(program.clone()));
+        style.load();
+        assert!(pump_until(|| style.answered()), "BigStyle did not answer");
+        style
+    }
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_dir_all(&self.0) {
+            eprintln!("{} was left: {error}", self.0.display());
+        }
+    }
+}
+
+fn start() {
+    adw::init().expect("libadwaita");
+    crate::init();
+}
+
+/// The radio named `name` under `widget`.
+fn radio(widget: &gtk::Widget, name: &str) -> Option<gtk::CheckButton> {
+    if let Some(button) = widget.downcast_ref::<gtk::CheckButton>()
+        && has_text(widget, name)
+    {
+        return Some(button.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        if let Some(found) = radio(&widget, name) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
+fn has_text(widget: &gtk::Widget, text: &str) -> bool {
+    if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+        return label.label() == text;
+    }
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        if has_text(&widget, text) {
+            return true;
+        }
+        child = widget.next_sibling();
+    }
+    false
+}
+
+#[test]
+fn values_spelled_as_set_takes_them() {
+    let values = values(CURRENT).expect("the documented shape");
+    let spelled = |key: &str| values[key].as_str();
+    assert_eq!(spelled("theme"), "Nord");
+    assert_eq!(spelled("text_points"), "10.3");
+    assert_eq!(spelled("monospace_points"), "10");
+    assert_eq!(spelled("flatpak"), "true");
+    assert!(matches!(super::values("[]"), Err(Failure::Printed(_))));
+    assert!(matches!(themes("[{}]"), Err(Failure::Printed(_))));
+}
+
+/// Showing what is in use asks for nothing; a choice asks for that one key.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn choice_asks_for_one_key() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("choice");
+        let style = fake.style();
+        let groups: Vec<_> = crate::colors::page(&style, None)
+            .into_iter()
+            .chain(crate::finish::page(&style, true))
+            .chain(crate::text::page(&style))
+            .collect();
+        let find = |name: &str| {
+            groups
+                .iter()
+                .find_map(|group| radio(group.upcast_ref(), name))
+        };
+        assert!(pump_until(|| find("Nord").is_some()), "no theme listed");
+        assert!(find("Nord").is_some_and(|theme| theme.is_active()));
+        assert!(find("Snow").is_none(), "a light theme among the dark ones");
+        assert!(find("Mine").is_some(), "the person's theme is always there");
+        assert!(fake.asked().is_empty(), "{:?}", fake.asked());
+
+        find(&crate::tr("Glazed"))
+            .expect("the finish")
+            .set_active(true);
+        assert!(pump_until(|| !fake.asked().is_empty()));
+        assert_eq!(fake.asked(), ["set style=glazed"]);
+        // The stand-in still says flat, and that is what the page goes back to.
+        assert!(pump_until(
+            || find(&crate::tr("Flat")).is_some_and(|flat| flat.is_active())
+        ));
+        assert_eq!(fake.asked().len(), 1);
+    });
+}
+
+/// Changes made while one is on its way go together, the last of each key.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn waiting_changes_go_together() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("queue");
+        let style = fake.style();
+        style.set("corners", "soft");
+        style.set("text_points", "12");
+        style.set("text_points", "14");
+        style.set("style", "soft");
+        assert!(pump_until(|| fake.asked().len() == 2));
+        assert_eq!(
+            fake.asked(),
+            ["set corners=soft", "set style=soft text_points=14"]
+        );
+    });
+}
+
+/// Restore puts back only what differs, and offers itself only then.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn restore_covers_what_differs() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("restore");
+        let style = fake.style();
+        assert!(pump_until(|| style.changed(&["text_points"])));
+        assert!(!style.changed(&["style", "corners"]));
+        // A key without a default is never offered.
+        assert!(!style.changed(&["icons"]));
+        style.restore(&["style", "text_points", "icons"]);
+        assert!(pump_until(|| !fake.asked().is_empty()));
+        assert_eq!(fake.asked(), ["set text_points=10"]);
+    });
+}
+
+/// A refusal is said in BigStyle's words until a change goes through.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn refusal_said_until_a_change_works() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("refusal");
+        let style = fake.style();
+        fake.answer("refusal", "bigstyle: error: icons: not installed\n");
+        style.set("icons", "Gone");
+        assert!(pump_until(|| {
+            style.said() == Said::Refused("icons: not installed".to_owned())
+        }));
+        fs::remove_file(fake.0.join("refusal")).expect("the refusal");
+        style.set("style", "soft");
+        assert!(pump_until(|| style.said() == Said::Nothing));
+    });
+}
+
+/// Without BigStyle the page says so, and nothing pretends to answer.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn missing_bigstyle_is_said() {
+    require_gtk_test(|| {
+        start();
+        let style = Style::new(|| None);
+        let status = crate::status_group(&style, None);
+        let groups = crate::colors::page(&style, None);
+        style.load();
+        assert!(status.is_visible());
+        assert!(groups.iter().all(|group| !group.is_visible()));
+    });
+}
+
+/// A closed page is let go: its controls hold BigStyle, which holds them weakly.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn closed_page_is_let_go() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("leak");
+        let style = fake.style();
+        let kept = style.downgrade();
+        let groups: Vec<_> = crate::colors::page(&style, None)
+            .into_iter()
+            .chain(crate::finish::page(&style, true))
+            .chain(crate::text::page(&style))
+            .chain(crate::icons::page(&style))
+            .chain([crate::status_group(&style, None)])
+            .collect();
+        assert!(pump_until(|| !style.themes().is_empty()));
+        drop((style, groups));
+        assert!(
+            pump_until(|| kept.upgrade().is_none()),
+            "a page keeps BigStyle alive"
+        );
+    });
+}

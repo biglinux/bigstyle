@@ -16,5 +16,4 @@ mould = "mould"
 extend-exclude = [
   "po/",
   "data/*.desktop",
-  "packages/gui/src/big_gtk_kit/",
 ]

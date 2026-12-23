@@ -62,7 +62,7 @@ nested KWin session so no window lands on a desktop in use:
 
 ```sh
 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 720 \
-  --exit-with-session="env PYTHONPATH=packages/core/src:packages/gui/src:packages/core/tests \
+  --exit-with-session="env PYTHONPATH=packages/core/src:packages/core/tests \
     GTK_A11Y=test BIGSTYLE_CONTRACT_DISPLAY=1 \
     python -m pytest -q -p no:cacheprovider packages/core/tests/test_gtk_contract_gallery.py \
       packages/core/tests/test_gtk_toolbar_gallery.py"

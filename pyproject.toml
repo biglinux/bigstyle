@@ -1,8 +1,6 @@
 [tool.ruff]
 line-length = 100
 target-version = "py314"
-# A copy kept identical to the one the other BigLinux programs carry.
-extend-exclude = ["packages/gui/src/big_gtk_kit"]
 
 [tool.ruff.lint]
 extend-select = [
@@ -39,26 +37,19 @@ extend-select = [
     "TID251",
 ]
 
-[tool.ruff.lint.per-file-ignores]
-"packages/gui/src/bigstyle_gui/*.py" = ["E402"]
-
 [tool.mypy]
 python_version = "3.14"
-mypy_path = ["packages/core/src", "packages/gui/src"]
-packages = ["bigstyle", "bigstyle_gui"]
+mypy_path = ["packages/core/src"]
+packages = ["bigstyle"]
 check_untyped_defs = true
 disallow_untyped_defs = true
 no_implicit_optional = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 warn_unreachable = true
-exclude = ["^packages/.*/tests/", "^packages/gui/src/big_gtk_kit/"]
-
-[[tool.mypy.overrides]]
-module = "big_gtk_kit.*"
-follow_imports = "skip"
+exclude = ["^packages/.*/tests/"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-config --strict-markers"
-pythonpath = ["packages/core/src", "packages/gui/src"]
-testpaths = ["packages/core/tests", "packages/gui/tests", "packages/gtk3-module/tests"]
+pythonpath = ["packages/core/src"]
+testpaths = ["packages/core/tests", "packages/gtk3-module/tests"]
