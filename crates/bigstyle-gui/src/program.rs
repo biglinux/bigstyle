@@ -5,6 +5,7 @@
 //! kept in, repaints without a restart.
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -69,8 +70,14 @@ impl Program {
 
 /// What the program wears, from the file BigStyle keeps the choices in.
 fn saved(id: &str) -> Option<String> {
-    let path = glib::user_config_dir().join("bigstyle/app-schemes.json");
-    let choices = match std::fs::read(&path) {
+    saved_in(
+        &glib::user_config_dir().join("bigstyle/app-schemes.json"),
+        id,
+    )
+}
+
+fn saved_in(path: &Path, id: &str) -> Option<String> {
+    let choices = match std::fs::read(path) {
         Ok(choices) => choices,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         Err(error) => {
@@ -81,7 +88,7 @@ fn saved(id: &str) -> Option<String> {
     let choices: serde_json::Value = serde_json::from_slice(&choices)
         .inspect_err(|error| log::warn!("{} was not read: {error}", path.display()))
         .ok()?;
-    choices[id].as_str().map(str::to_owned)
+    choices["apps"][id].as_str().map(str::to_owned)
 }
 
 pub(crate) fn open(app: &adw::Application, id: &str, name: &str, create: bool) {
@@ -98,6 +105,8 @@ pub(crate) fn open(app: &adw::Application, id: &str, name: &str, create: bool) {
         .width_request(360)
         .height_request(420)
         .build();
+
+    style.load_when_active(&window);
 
     let system = adw::SwitchRow::builder()
         .title(tr("Same as the system"))
@@ -205,6 +214,17 @@ fn make_theme(widget: &gtk::Widget, style: &Style, program: &Rc<Program>) {
 
 #[cfg(test)]
 mod tests {
+    /// The shape BigStyle writes `app-schemes.json` in.
+    #[test]
+    fn saved_choice_is_read_back() {
+        let file = std::env::temp_dir().join(format!("app-schemes-{}.json", std::process::id()));
+        let choices = r#"{"version": 1, "apps": {"bigterminal": "user-mine"}}"#;
+        std::fs::write(&file, choices).expect("written");
+        let read = ["bigterminal", "bigfiles"].map(|id| super::saved_in(&file, id));
+        std::fs::remove_file(&file).expect("removed");
+        assert_eq!(read, [Some("user-mine".to_owned()), None]);
+    }
+
     #[test]
     fn program_ids_as_bigstyle_takes_them() {
         for id in ["bigterminal", "br.com.big_linux-2"] {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The icon set every program shows, each one drawn in its own icons.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -24,42 +25,53 @@ const SAMPLE_SIZE: i32 = 32;
 /// Every group of the page.
 #[must_use]
 pub fn page(style: &Style) -> Vec<adw::PreferencesGroup> {
-    let title = tr("Icons");
     let group = section(
         style,
-        &title,
+        &tr("Icons"),
         &tr("The pictures of folders, files and programs."),
         &[],
     );
-    let (listed, shown) = (group.downgrade(), style.clone());
     // Listed once the page is in sight: a set's index costs tens of
     // milliseconds and megabytes.
-    let map = Rc::new(std::cell::Cell::new(false));
-    group.connect_map(move |_| {
-        if map.replace(true) {
-            return;
-        }
-        let (listed, style) = (listed.clone(), shown.clone());
-        let title = title.clone();
-        shown.call(
-            vec!["icon-sets".to_owned(), "--json".to_owned()],
-            None,
-            move |answer| {
-                let Some(group) = listed.upgrade() else {
-                    return;
-                };
-                match answer.map(|printed| sets(&printed)) {
-                    Ok(Some(sets)) if !sets.is_empty() => {
-                        group.add(&gallery(&style, &title, sets));
-                    }
-                    Ok(Some(_)) => group.set_description(Some(&tr("No icon set is installed."))),
-                    Ok(None) => log::warn!("BigStyle listed the icon sets in another form"),
-                    Err(error) => log::warn!("BigStyle did not list the icon sets: {error}"),
-                }
-            },
-        );
-    });
+    let asked = Rc::new(Cell::new(false));
+    {
+        let (style, asked) = (style.clone(), Rc::clone(&asked));
+        group.connect_map(move |group| list_sets(group, &style, &asked));
+    }
+    style.follow(&group, move |group, style| list_sets(group, style, &asked));
     vec![group]
+}
+
+/// Fill `group` with the icon sets, unless they are `asked` for already; a call
+/// that failed is made again when the page next shows or BigStyle is read.
+fn list_sets(group: &adw::PreferencesGroup, style: &Style, asked: &Rc<Cell<bool>>) {
+    if !group.is_mapped() || !style.answered() || asked.replace(true) {
+        return;
+    }
+    let (listed, shown, asked) = (group.downgrade(), style.clone(), Rc::clone(asked));
+    style.call(
+        vec!["icon-sets".to_owned(), "--json".to_owned()],
+        None,
+        move |answer| {
+            let Some(group) = listed.upgrade() else {
+                return;
+            };
+            match answer.map(|printed| sets(&printed)) {
+                Ok(Some(sets)) if !sets.is_empty() => {
+                    group.add(&gallery(&shown, &group.title(), sets));
+                }
+                Ok(Some(_)) => group.set_description(Some(&tr("No icon set is installed."))),
+                Ok(None) => {
+                    log::warn!("BigStyle listed the icon sets in another form");
+                    asked.set(false);
+                }
+                Err(error) => {
+                    log::warn!("BigStyle did not list the icon sets: {error}");
+                    asked.set(false);
+                }
+            }
+        },
+    );
 }
 
 /// Each set's name and the name it calls itself.
