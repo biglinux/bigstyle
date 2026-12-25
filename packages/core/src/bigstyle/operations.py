@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
-from bigstyle.app_schemes import rename_app_scheme
+from bigstyle.app_schemes import move_app_schemes
 from bigstyle.appearance import all_profile_entries
 from bigstyle.color_math import is_dark, mix
 from bigstyle.depth import DepthPreferences, load_depth_preferences
@@ -280,10 +280,12 @@ def save_theme(paths: UserPaths, original: str | None, profile: AppearanceProfil
     except (OSError, ValueError) as error:
         unpublished = error
     if original is not None:
-        old = _own_scheme_id(before, original)
+        # A name that frees or takes an id moves the numbered ones that share it too.
+        olds, news = scheme_library(before.profiles), scheme_library(updated.profiles)
+        moved = {old.id: new.id for old, new in zip(olds, news, strict=True) if old.id != new.id}
         try:
-            if old != scheme:
-                rename_app_scheme(paths, old, scheme)
+            if moved:
+                move_app_schemes(paths, moved)
         except (OSError, ValueError) as error:
             unmoved = error
     return SavedTheme(saved.name, scheme, unpublished, unmoved)

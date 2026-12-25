@@ -5,11 +5,11 @@ from xml.etree import ElementTree
 
 import pytest
 from bigstyle import schemes
-from bigstyle.app_schemes import load_app_schemes, rename_app_scheme, set_app_scheme
+from bigstyle.app_schemes import load_app_schemes, move_app_schemes, set_app_scheme
 from bigstyle.contrast import role_refusals
 from bigstyle.depth import DepthPreferences, Look
 from bigstyle.model import AppearanceProfile, ColorRole, ThemeVariant
-from bigstyle.operations import import_terminal_palette
+from bigstyle.operations import import_terminal_palette, save_theme
 from bigstyle.profile_library import ProfileLibrary, load_profile_library, save_profile_library
 from bigstyle.schemes import (
     kate_theme,
@@ -244,8 +244,23 @@ def test_programs_follow_their_theme_through_rename(tmp_path) -> None:  # type: 
     set_app_scheme(paths, "bigeditor", "user-mine")
     save_profile_library(paths, lambda _library: ProfileLibrary((mine.with_changes(name="Ours"),)))
     assert load_app_schemes(paths) == {}
-    rename_app_scheme(paths, "user-mine", "user-ours")
+    move_app_schemes(paths, {"user-mine": "user-ours"})
     assert load_app_schemes(paths) == {"bigeditor": "user-ours", "bigterminal": "user-ours"}
+
+
+def test_programs_follow_every_moved_id(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """A renamed theme frees the id a numbered one then takes."""
+    paths = _paths(tmp_path)
+    mine = AppearanceProfile.defaults(ThemeVariant.DARK)
+    first = save_theme(paths, None, mine.with_changes(name="A B")).scheme
+    second = save_theme(paths, None, mine.with_changes(name="A-B")).scheme
+    assert (first, second) == ("user-a-b", "user-a-b-2")
+    set_app_scheme(paths, "bigterminal", first)
+    set_app_scheme(paths, "bigeditor", second)
+
+    save_theme(paths, "A B", mine.with_changes(name="X"))
+
+    assert load_app_schemes(paths) == {"bigterminal": "user-x", "bigeditor": "user-a-b"}
 
 
 def test_unreadable_library_keeps_choices(tmp_path) -> None:  # type: ignore[no-untyped-def]
@@ -273,7 +288,7 @@ def test_unreadable_choices_stay_on_disk(tmp_path, unreadable: str) -> None:  # 
     with pytest.raises(ValueError):
         set_app_scheme(paths, "bigeditor", "dracula")
     with pytest.raises(ValueError):
-        rename_app_scheme(paths, "dracula", "nord")
+        move_app_schemes(paths, {"dracula": "nord"})
     assert paths.app_schemes.read_bytes() == before
 
 
