@@ -1,10 +1,11 @@
+import fcntl
 import json
 import os
 import re
 from xml.etree import ElementTree
 
 import pytest
-from bigstyle import schemes
+from bigstyle import operations, schemes
 from bigstyle.app_schemes import load_app_schemes, move_app_schemes, set_app_scheme
 from bigstyle.contrast import role_refusals
 from bigstyle.depth import DepthPreferences, Look
@@ -261,6 +262,24 @@ def test_programs_follow_every_moved_id(tmp_path) -> None:  # type: ignore[no-un
     save_theme(paths, "A B", mine.with_changes(name="X"))
 
     assert load_app_schemes(paths) == {"bigterminal": "user-x", "bigeditor": "user-a-b"}
+
+
+def test_choices_move_with_the_theme(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """No program is given a new id between the rename and the move of the choices."""
+    paths = _paths(tmp_path)
+    mine = AppearanceProfile.defaults(ThemeVariant.DARK)
+    save_theme(paths, None, mine.with_changes(name="Mine"))
+    set_app_scheme(paths, "bigterminal", "user-mine")
+
+    def move(*args) -> None:  # type: ignore[no-untyped-def]
+        with paths.lock.open() as other, pytest.raises(BlockingIOError):
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        move_app_schemes(*args)
+
+    monkeypatch.setattr(operations, "move_app_schemes", move)
+    save_theme(paths, "Mine", mine.with_changes(name="Ours"))
+
+    assert load_app_schemes(paths) == {"bigterminal": "user-ours"}
 
 
 def test_unreadable_library_keeps_choices(tmp_path) -> None:  # type: ignore[no-untyped-def]

@@ -237,9 +237,13 @@ def publish_schemes(paths: UserPaths, depth: DepthPreferences | None = None) -> 
     published: an empty set would take every one of them out of it.
     """
     with writer_lock(paths.lock):
-        user_profiles = _user_profiles(paths)
-        if user_profiles is not None:
-            publish_library(paths.data_home, depth or stored_depth(paths), user_profiles)
+        _publish_schemes_locked(paths, depth or stored_depth(paths))
+
+
+def _publish_schemes_locked(paths: UserPaths, depth: DepthPreferences) -> None:
+    user_profiles = _user_profiles(paths)
+    if user_profiles is not None:
+        publish_library(paths.data_home, depth, user_profiles)
 
 
 def _user_profiles(paths: UserPaths) -> tuple[AppearanceProfile, ...] | None:
@@ -269,11 +273,12 @@ def save_theme(paths: UserPaths, original: str | None, profile: AppearanceProfil
     The name is made unique among every theme in the library on disk first.
     Raises OSError or ValueError when the theme itself cannot be written.
     """
-    saved, before = profile, ProfileLibrary()
+    saved = profile
+    unpublished: Exception | None = None
+    unmoved: Exception | None = None
 
     def put(library: ProfileLibrary) -> ProfileLibrary:
-        nonlocal saved, before
-        before = library
+        nonlocal saved
         taken = tuple(
             entry.profile.name
             for entry in all_profile_entries(library.profiles)
@@ -282,24 +287,25 @@ def save_theme(paths: UserPaths, original: str | None, profile: AppearanceProfil
         saved = profile.with_changes(name=unique_profile_name(profile.name, taken))
         return library.add(saved) if original is None else library.replace(original, saved)
 
-    updated = save_profile_library(paths, put)
-    scheme = _own_scheme_id(updated, saved.name)
-    unpublished: Exception | None = None
-    unmoved: Exception | None = None
-    try:
-        publish_schemes(paths)
-    except (OSError, ValueError) as error:
-        unpublished = error
-    if original is not None:
+    def follow(before: ProfileLibrary, after: ProfileLibrary) -> None:
+        nonlocal unpublished, unmoved
+        try:
+            _publish_schemes_locked(paths, stored_depth(paths))
+        except (OSError, ValueError) as error:
+            unpublished = error
+        if original is None:
+            return
         # A name that frees or takes an id moves the numbered ones that share it too.
-        olds, news = scheme_library(before.profiles), scheme_library(updated.profiles)
+        olds, news = scheme_library(before.profiles), scheme_library(after.profiles)
         moved = {old.id: new.id for old, new in zip(olds, news, strict=True) if old.id != new.id}
         try:
             if moved:
                 move_app_schemes(paths, moved)
         except (OSError, ValueError) as error:
             unmoved = error
-    return SavedTheme(saved.name, scheme, unpublished, unmoved)
+
+    updated = save_profile_library(paths, put, follow)
+    return SavedTheme(saved.name, _own_scheme_id(updated, saved.name), unpublished, unmoved)
 
 
 def _own_scheme_id(library: ProfileLibrary, name: str) -> str:

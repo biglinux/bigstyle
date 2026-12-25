@@ -780,6 +780,24 @@ def test_reset_refuses_keys_without_defaults(
     assert "'icons' has no default" in capsys.readouterr().err
 
 
+def test_reset_puts_back_the_outline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Named, the compositor's keys go back too; a bare reset leaves them."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["current", "--defaults", "--json"]) == 0
+    default = json.loads(capsys.readouterr().out)["outline_width"]
+    assert main(["set", f"outline_width={default + 1}", "shadow_color=#102030"]) == 0
+
+    assert main(["reset"]) == 0
+    capsys.readouterr()
+    assert _current(capsys)["outline_width"] == default + 1
+    assert main(["reset", "outline_width", "shadow_color"]) == 0
+
+    assert capsys.readouterr().out == f"outline_width={default} shadow_color=theme\n"
+    assert _current(capsys)["outline_width"] == default
+
+
 def test_set_says_it_grants_flatpak(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -56,8 +56,13 @@ pub(crate) fn row() -> adw::ActionRow {
                         .collect::<Vec<_>>()
                 })
                 .await;
-                if let (Some(row), Ok(done)) = (said.upgrade(), done) {
-                    say(&row, &done);
+                if let Ok(done) = done {
+                    if done.iter().any(Result::is_ok) {
+                        reread();
+                    }
+                    if let Some(row) = said.upgrade() {
+                        say(&row, &done);
+                    }
                 }
                 drop(held);
             });
@@ -79,9 +84,6 @@ fn say(row: &adw::ActionRow, done: &[io::Result<String>]) {
     } else {
         tr("Installed: {fonts}").replace("{fonts}", &installed.join(", "))
     };
-    if !installed.is_empty() {
-        reread();
-    }
     row.set_subtitle(&words);
     row.announce(&words, gtk::AccessibleAnnouncementPriority::Medium);
 }
