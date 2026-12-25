@@ -10,9 +10,9 @@ use big_gtk_kit::tooltip;
 use crate::style::{Said, Style};
 use crate::tr;
 
-/// The line that says why BigStyle did not answer or refused a change, hidden
-/// while there is nothing to say. `install` offers to install a missing
-/// BigStyle, where the program can. The window calls [`Style::load_when_active`]
+/// The line that says why BigStyle did not answer or refused a change, or what it
+/// left out, hidden while there is nothing to say. `install` offers to install a
+/// missing BigStyle, where the program can. The window calls [`Style::load_when_active`]
 /// once for all its pages.
 #[must_use]
 pub fn status_group(style: &Style, install: Option<fn()>) -> adw::PreferencesGroup {
@@ -63,6 +63,7 @@ pub fn status_group(style: &Style, install: Option<fn()>) -> adw::PreferencesGro
             ),
             Said::Unread(why) => (tr("BigStyle did not say what is in use"), why.clone()),
             Said::Refused(why) => (tr("BigStyle did not make that change"), why.clone()),
+            Said::Warned(why) => (tr("BigStyle could not do everything"), why.clone()),
         };
         line.set_title(&title);
         line.set_subtitle(&subtitle);
@@ -363,7 +364,7 @@ pub(crate) fn number_row(
         let style = style.clone();
         field.connect_value_changed(move |field| {
             if style.answered() {
-                style.set(key, tenths(field.value()));
+                style.set_at_rest(key, tenths(field.value()));
             }
         });
     }

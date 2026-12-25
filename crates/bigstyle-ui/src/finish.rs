@@ -343,7 +343,7 @@ fn transparency_row(
                 .and_then(|now| now.parse::<f64>().ok())
                 .is_some_and(|now| now > scale.adjustment().upper());
             if style.answered() && !limited {
-                style.set(key, value);
+                style.set_at_rest(key, value);
             }
         });
     }
