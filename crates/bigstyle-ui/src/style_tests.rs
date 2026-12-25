@@ -29,7 +29,8 @@ const THEMES: &str = r##"[
  "colors": {}, "worn": {"window_bg_color": "#eeeeee"}, "terminal": []}]"##;
 
 /// A folder with the stand-in, removed with it. The theme list in `held` is
-/// printed once, late, before any other.
+/// printed once, late, before any other. A command answers late while
+/// `COMMAND-late` is there, `current` once, and warns what `COMMAND-warning` holds.
 struct Fake(PathBuf);
 
 impl Fake {
@@ -45,10 +46,13 @@ impl Fake {
         let script = format!(
             "#!/bin/sh\ncase \"$1 $2\" in\n'current --defaults') cat '{at}/defaults' ;;\n\
              current*) [ ! -e '{at}/warning' ] || cat '{at}/warning' >&2\n\
-             cat '{at}/current' ;;\nthemes*) if mv '{at}/held' '{at}/taken' 2>/dev/null; then sleep 0.5\n\
+             said=$(cat '{at}/current'); if rm '{at}/current-late' 2>/dev/null; then sleep 0.5; fi\n\
+             printf '%s' \"$said\" ;;\nthemes*) if mv '{at}/held' '{at}/taken' 2>/dev/null; then sleep 0.5\n\
              cat '{at}/taken'; else cat '{at}/themes'; fi ;;\n\
              *) printf '%s\\n' \"$*\" >>'{at}/asked'\n\
              [ ! -e '{at}/refusal' ] || {{ cat '{at}/refusal' >&2; exit 2; }}\n\
+             [ ! -e \"{at}/$1-late\" ] || sleep 0.5\n\
+             [ ! -e \"{at}/$1-warning\" ] || cat \"{at}/$1-warning\" >&2\n\
              [ ! -e \"{at}/$1\" ] || cat \"{at}/$1\" ;;\nesac\n"
         );
         let program = fake.0.join("bigstyle");
@@ -405,6 +409,89 @@ fn changes_outlive_the_window() {
     });
 }
 
+/// A change made behind it does not take the words of the one before.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn warning_stays_behind_another_change() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("behind");
+        let words = "font stays as it is: not installed";
+        fake.answer("reset-warning", &format!("bigstyle: warning: {words}\n"));
+        let style = fake.style();
+        let status = crate::status_group(&style, None);
+        style.restore_all();
+        style.set("corners", "soft");
+        assert!(pump_until(|| fake.asked().len() == 2 && status.is_visible()));
+        assert_eq!(fake.asked(), ["reset", "set corners=soft"]);
+        assert!(has_text(status.upcast_ref(), words));
+    });
+}
+
+/// What was read before a change says nothing over what was read after it.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn older_read_is_dropped() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("older");
+        let style = fake.style();
+        let late = fake.0.join("current-late");
+        fs::write(&late, "").expect("written");
+        style.load();
+        assert!(pump_until(|| !late.exists()));
+        fake.answer("current", &CURRENT.replace("round", "soft"));
+        style.set("corners", "soft");
+        assert!(pump_until(|| !style.changing()));
+        let after = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        assert!(pump_until(|| std::time::Instant::now() > after));
+        assert_eq!(style.value("corners").as_deref(), Some("soft"));
+    });
+}
+
+/// Unsmoothed letters are drawn one way, whatever hinting is kept beside it.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn unsmoothed_letters_are_marked() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("unsmoothed");
+        let plain = CURRENT.replace(r#""smoothing": true"#, r#""smoothing": false"#);
+        fake.answer("current", &plain);
+        let style = fake.style();
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        for group in crate::text::page(&style) {
+            page.append(&group);
+        }
+        assert!(
+            radio(page.upcast_ref(), &crate::tr("Unsmoothed")).is_some_and(|tile| tile.is_active())
+        );
+    });
+}
+
+/// A click on the one theme there is does not take its mark away.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn only_choice_stays_marked() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("only");
+        let style = fake.style();
+        let gallery = crate::gallery::themes(
+            &style,
+            "Yours",
+            |_, theme| !theme.builtin,
+            |_, _| true,
+            |_, _| panic!("it is in use already"),
+        );
+        assert!(pump_until(|| radio(&gallery, "Mine").is_some()));
+        let mine = radio(&gallery, "Mine").expect("shown");
+        assert!(mine.is_active());
+        mine.activate();
+        assert!(mine.is_active());
+    });
+}
+
 /// What a call that worked left out is said, until nothing is.
 #[test]
 #[ignore = "display: needs a GTK display"]
@@ -442,7 +529,8 @@ fn refused_flatpak_paths_are_named() {
         for group in crate::colors::page(&style, None) {
             page.append(&group);
         }
-        let words = "Your Flatpak permissions keep apps from reading xdg-config/gtk-4.0";
+        let words = crate::tr("Your Flatpak permissions keep apps from reading {paths}")
+            .replace("{paths}", "xdg-config/gtk-4.0");
         let label = subtree(page.upcast_ref())
             .into_iter()
             .find(|widget| {

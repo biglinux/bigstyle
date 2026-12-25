@@ -184,6 +184,7 @@ pub(crate) fn tiles(
     let row = tile_box(label);
     let (chosen, choose) = (Rc::new(chosen), Rc::new(choose));
     let mut first: Option<gtk::CheckButton> = None;
+    let only = choices.len() == 1;
     for choice in choices {
         let tile = tile(&choice);
         tile.set_group(first.as_ref());
@@ -197,6 +198,10 @@ pub(crate) fn tiles(
                 }
             });
         }
+        if only {
+            let (style, chosen, value) = (style.clone(), Rc::clone(&chosen), choice.value.clone());
+            keep_only_choice(&tile, move || chosen(&style).as_ref() == Some(&value));
+        }
         let chosen = Rc::clone(&chosen);
         style.follow(&tile, move |tile, style| {
             tile.set_active(chosen(style).as_ref() == Some(&choice.value));
@@ -205,6 +210,16 @@ pub(crate) fn tiles(
         first.get_or_insert(tile);
     }
     row
+}
+
+/// Keep the only choice there is on while it is the one in use: a click turns a
+/// radio button without a group off, as it does a check box.
+pub(crate) fn keep_only_choice(button: &gtk::CheckButton, chosen: impl Fn() -> bool + 'static) {
+    button.connect_active_notify(move |button| {
+        if !button.is_active() && chosen() {
+            button.set_active(true);
+        }
+    });
 }
 
 /// The box tiles wrap in.

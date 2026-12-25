@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
@@ -90,8 +91,8 @@ struct Inner {
     shown: RefCell<Option<Values>>,
     defaults: RefCell<Values>,
     themes: RefCell<Rc<[Theme]>>,
-    /// What the themes' worn colors were listed with; `None` until a page
-    /// shows themes.
+    /// What the themes were listed with, their worn colors and the person's own
+    /// among them; `None` until a page shows themes.
     themes_for: RefCell<Option<String>>,
     themes_asked: Latest,
     themes_wanted: Cell<bool>,
@@ -100,6 +101,10 @@ struct Inner {
     resting: RefCell<Option<glib::SourceId>>,
     busy: Cell<bool>,
     reading: Cell<bool>,
+    /// Each read and each change: a read started before a change is older.
+    asked: Latest,
+    /// What the changes since the last read warned of.
+    warned: RefCell<Vec<String>>,
     said: RefCell<Said>,
     follows: RefCell<Vec<Follow>>,
 }
@@ -145,6 +150,8 @@ impl Style {
             resting: RefCell::default(),
             busy: Cell::new(false),
             reading: Cell::new(false),
+            asked: Latest::default(),
+            warned: RefCell::default(),
             said: RefCell::new(Said::Nothing),
             follows: RefCell::default(),
         }))
@@ -162,6 +169,7 @@ impl Style {
             return;
         };
         inner.reading.set(true);
+        let question = inner.asked.ask();
         let first = inner.defaults.borrow().is_empty();
         let style = self.downgrade();
         spawn_blocking_result(
@@ -184,7 +192,7 @@ impl Style {
                     None => {}
                 }
                 // A change made meanwhile reads again when it ends.
-                if !style.changing() {
+                if style.0.asked.is(question) && !style.changing() {
                     style.take(read);
                 }
             },
@@ -379,27 +387,27 @@ impl Style {
             return;
         };
         inner.busy.set(true);
+        inner.asked.ask();
         // The answer hands over what waits behind this change, after the last
         // window closed too.
         let (style, held) = (self.clone(), hold());
         spawn_blocking_result(
             move || {
-                let mut warnings = Vec::new();
                 let changed = run(&program, &change.args(), None);
-                let refused = changed.map(|answer| warnings = answer.warnings).err();
-                let read = current(&program).map(|(values, unread)| {
-                    warnings.extend(unread);
-                    warnings.dedup();
-                    (values, warnings)
-                });
-                (refused, read)
+                (changed, current(&program))
             },
-            move |(refused, read)| {
+            move |(changed, read)| {
                 style.0.busy.set(false);
-                let refused = refused.map(|error| {
-                    log::warn!("BigStyle did not make a change: {error}");
-                    Said::Refused(error.to_string())
-                });
+                let refused = match changed {
+                    Ok(answer) => {
+                        style.0.warned.borrow_mut().extend(answer.warnings);
+                        None
+                    }
+                    Err(error) => {
+                        log::warn!("BigStyle did not make a change: {error}");
+                        Some(Said::Refused(error.to_string()))
+                    }
+                };
                 if refused.is_none() && matches!(style.said(), Said::Refused(_)) {
                     style.0.said.replace(Said::Nothing);
                 }
@@ -419,8 +427,11 @@ impl Style {
     /// Show what a read found.
     fn take(&self, read: Result<(Values, Vec<String>), Failure>) {
         match read {
-            Ok((settings, warnings)) => {
+            Ok((settings, unread)) => {
                 self.0.shown.replace(Some(settings));
+                let mut warnings = self.0.warned.take();
+                warnings.extend(unread);
+                warnings.dedup();
                 if !matches!(self.said(), Said::Refused(_)) {
                     self.0.said.replace(if warnings.is_empty() {
                         Said::Nothing
@@ -516,14 +527,14 @@ impl Style {
         if !self.0.themes_wanted.get() {
             return;
         }
-        let listed_for = [
+        let worn = [
             "accent",
             "accent_color",
             "light_intensity",
             "dark_intensity",
         ]
-        .map(|key| self.value(key).unwrap_or_default())
-        .join("\n");
+        .map(|key| self.value(key).unwrap_or_default());
+        let listed_for = format!("{worn:?} {:?}", own_themes_version());
         let listed = self.0.themes_for.borrow().as_ref() == Some(&listed_for);
         let known = self.value("theme").is_none_or(|name| {
             self.0
@@ -613,6 +624,14 @@ impl WeakStyle {
     fn upgrade(&self) -> Option<Style> {
         self.0.upgrade().map(Style)
     }
+}
+
+/// Tells one version of the file the person's own themes are kept in from the
+/// next: another program can save one there.
+fn own_themes_version() -> Option<(u64, i64, i64)> {
+    let file = glib::user_data_dir().join("bigstyle/profiles.json");
+    let found = std::fs::metadata(file).ok()?;
+    Some((found.ino(), found.mtime(), found.mtime_nsec()))
 }
 
 /// What is in use, and what of it could not be read.
