@@ -67,7 +67,7 @@ prints and `set` takes:
 | `subpixel` | `none`, `rgb`, `bgr`, `vrgb`, `vbgr`: the order of the screen's colored stripes |
 | `font_dpi` | `96` to `192`, or `screen` for the screen's own |
 | `icons` | an installed icon set, such as `Papirus`; `current` prints it empty when none is named |
-| `flatpak` | `true` or `false`: Flatpak programs may read the style; until you turn it off, a change grants it |
+| `flatpak` | `true` or `false`: Flatpak programs may read the style; until you turn it off, a change grants it and prints `flatpak=true` |
 
 Every built-in theme has a sibling in the other scheme, so `mode=` moves
 Catppuccin Latte to Catppuccin Mocha. A theme you made has none and moves to
@@ -115,6 +115,7 @@ A key already at its value changes nothing, so setting back the values
 
 - `current` prints corners as the nearest named step. A radius between the
   steps, from a theme file, comes back as that step.
+- A theme edited since is worn as it is saved, not as it was.
 - An accent without a name prints as `accent=custom`; set it again with the
   color `accent_color` printed.
 - `icons` takes only an installed set. When `current` printed it empty,

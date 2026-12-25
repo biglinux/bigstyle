@@ -597,6 +597,11 @@ def test_saved_theme_is_listed_and_renamed(
     assert wearing["apps"] == {"bigterminal": "user-mine"}
 
 
+def _given(monkeypatch: pytest.MonkeyPatch, document: dict[str, object]) -> None:
+    stdin = TextIOWrapper(BytesIO(json.dumps(document).encode()))
+    monkeypatch.setattr("sys.stdin", stdin)
+
+
 @pytest.mark.parametrize("name", ["-mine", "-"])
 def test_theme_named_like_an_option(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
@@ -606,22 +611,18 @@ def test_theme_named_like_an_option(
     assert main(["show-theme", "Nord"]) == 0
     document = {**json.loads(capsys.readouterr().out), "name": name}
 
-    def given(document: dict[str, object]) -> None:
-        stdin = TextIOWrapper(BytesIO(json.dumps(document).encode()))
-        monkeypatch.setattr("sys.stdin", stdin)
-
-    given(document)
+    _given(monkeypatch, document)
     assert main(["save-theme", "-"]) == 0
     capsys.readouterr()
 
     assert main(["show-theme", "--", name]) == 0
     assert json.loads(capsys.readouterr().out)["name"] == name
-    given(document)
+    _given(monkeypatch, document)
     assert main(["show-theme", "--profile", "-", "--accent", "#8a2be2"]) == 0
     accented = json.loads(capsys.readouterr().out)
     assert accented["name"] == name
     assert accented["colors"]["accent_bg_color"] != document["colors"]["accent_bg_color"]
-    given({**document, "name": "Mine"})
+    _given(monkeypatch, {**document, "name": "Mine"})
     assert main(["save-theme", "-", f"--replace={name}"]) == 0
     assert json.loads(capsys.readouterr().out)["name"] == "Mine"
     assert name not in _themes(capsys)
@@ -673,3 +674,56 @@ def test_icon_sets_are_those_set_takes(
     assert main(["icon-sets", "--json"]) == 0
 
     assert json.loads(capsys.readouterr().out) == [{"name": "Sample", "label": "Sample"}]
+
+
+def test_edited_theme_is_worn_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    capsys.readouterr()
+    assert main(["show-theme", "Nord"]) == 0
+    document = {**json.loads(capsys.readouterr().out), "name": "Mine"}
+    _given(monkeypatch, document)
+    assert main(["save-theme", "-"]) == 0
+    assert main(["set", "theme=Mine"]) == 0
+    _given(monkeypatch, {**document, "colors": {**document["colors"], "card_bg_color": "#123456"}})
+    assert main(["save-theme", "-", "--replace=Mine"]) == 0
+    capsys.readouterr()
+
+    assert main(["set", "theme=Mine", "accent=theme"]) == 0
+
+    assert capsys.readouterr().out == "theme=Mine accent=theme\n"
+    worn = json.loads((tmp_path / "state" / "bigstyle" / "profile.json").read_text())
+    assert worn["colors"]["card_bg_color"] == "#123456"
+    assert main(["set", "theme=Mine", "accent=theme"]) == 0
+    assert capsys.readouterr().out == "Nothing to change.\n"
+
+
+def test_set_finishes_a_cut_change(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every part is written again, the fonts among them, though `current` reads the same."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "theme=Nord", "text_points=12"]) == 0
+    fonts = tmp_path / "config" / "gtk-3.0" / "settings.ini"
+    written = fonts.read_text()
+    fonts.write_text(re.sub(r"^gtk-font-name=.*\n", "", written, flags=re.MULTILINE))
+    (tmp_path / "state" / "bigstyle" / "unfinished").touch()
+
+    assert main(["set", "theme=Nord"]) == 0
+
+    assert sorted(fonts.read_text().splitlines()) == sorted(written.splitlines())
+    capsys.readouterr()
+    assert main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "applied"
+
+
+def test_set_says_it_grants_flatpak(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+
+    assert main(["set", "corners=square"]) == 0
+    assert capsys.readouterr().out == "corners=square flatpak=true\n"
+    assert main(["set", "corners=soft"]) == 0
+    assert capsys.readouterr().out == "corners=soft\n"
