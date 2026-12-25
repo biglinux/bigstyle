@@ -482,6 +482,10 @@ msgid "Create"
 msgstr ""
 
 #: crates/bigstyle-ui/src/editor.rs
+msgid "The accent could not be used"
+msgstr ""
+
+#: crates/bigstyle-ui/src/editor.rs
 msgid "Discard your changes?"
 msgstr ""
 

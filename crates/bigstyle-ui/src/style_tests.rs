@@ -6,6 +6,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
+use adw::prelude::{AdwDialogExt, AdwWindowExt};
 use big_testkit::harness::{pump_until, require_gtk_test};
 
 use super::*;
@@ -489,6 +490,64 @@ fn only_choice_stays_marked() {
         assert!(mine.is_active());
         mine.activate();
         assert!(mine.is_active());
+    });
+}
+
+/// Saving waits for the accent, which leaves a color chosen after it; while the
+/// theme is saved nothing changes.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn editor_saves_what_it_shows() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("editor");
+        let document = |accent: &str| {
+            format!(
+                r#"{{"name": "Mine", "variant": "light", "colors": {{"accent_color": "{accent}",
+                "accent_bg_color": "{accent}"}}}}"#
+            )
+        };
+        fake.answer("show-theme", &document("#111111"));
+        let style = fake.style();
+        let theme = themes(THEMES).expect("the documented shape").remove(2);
+        let window = adw::Window::new();
+        let page = gtk::Label::new(None);
+        window.set_content(Some(&page));
+        window.present();
+        crate::editor::edit(page.upcast_ref(), &style, &theme, |_, _| {});
+        assert!(pump_until(|| window.visible_dialog().is_some()));
+        let shown = subtree(window.visible_dialog().expect("the editor").upcast_ref());
+        let button = shown
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<gtk::Button>())
+            .find(|button| button.label().as_deref() == Some(crate::tr("Save").as_str()))
+            .expect("the button");
+        let colors: Vec<_> = shown
+            .iter()
+            .filter_map(|widget| widget.downcast_ref::<gtk::ColorDialogButton>())
+            .collect();
+        let [chosen, text, background] = colors[..3] else {
+            panic!("the accent, and its roles");
+        };
+        let color = |name: &str| gtk::gdk::RGBA::parse(name).expect("a color");
+
+        fake.answer("show-theme", &document("#222222"));
+        fake.answer("show-theme-late", "");
+        chosen.set_rgba(&color("#333333"));
+        assert!(!button.is_sensitive());
+        background.set_rgba(&color("#444444"));
+        assert!(pump_until(|| button.is_sensitive()));
+        assert_eq!(text.rgba(), color("#222222"));
+        assert_eq!(background.rgba(), color("#444444"));
+
+        fake.answer("save-theme", r#"{"name": "Mine", "scheme": "user-mine"}"#);
+        fake.answer("save-theme-late", "");
+        button.emit_clicked();
+        assert!(!text.is_sensitive());
+        window.visible_dialog().expect("the editor").close();
+        assert!(window.visible_dialog().is_some());
+        assert!(pump_until(|| window.visible_dialog().is_none()));
+        window.destroy();
     });
 }
 

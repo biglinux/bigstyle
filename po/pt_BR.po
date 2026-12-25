@@ -377,6 +377,10 @@ msgid "Discard"
 msgstr "Descartar"
 
 #: crates/bigstyle-ui/src/editor.rs
+msgid "The accent could not be used"
+msgstr "Não foi possível usar a cor de destaque"
+
+#: crates/bigstyle-ui/src/editor.rs
 msgid "Discard your changes?"
 msgstr "Descartar as suas mudanças?"
 

@@ -215,9 +215,13 @@ struct Editor {
     mode: adw::ComboRow,
     colors: Vec<(&'static str, gtk::ColorDialogButton)>,
     terminal_buttons: Vec<gtk::ColorDialogButton>,
+    /// Save, or Create: it waits for a name, and for the accent being worked out.
+    keep: gtk::Button,
     /// Set while an accent moves its roles, which would each redraw the map.
     settling: Cell<bool>,
     accent_asked: Latest,
+    accenting: Cell<bool>,
+    saving: Cell<bool>,
 }
 
 impl Editor {
@@ -246,6 +250,11 @@ impl Editor {
             document.insert("terminal_colors".into(), terminal.into());
         }
         document
+    }
+
+    fn allow_saving(&self) {
+        let named = !self.name.text().trim().is_empty();
+        self.keep.set_sensitive(named && !self.accenting.get());
     }
 
     fn unsaved(&self) -> bool {
@@ -357,6 +366,10 @@ fn present(
             tr("Create"),
         )
     };
+    let keep = gtk::Button::builder()
+        .label(action)
+        .css_classes(["suggested-action"])
+        .build();
     let editor = Rc::new(Editor {
         document,
         terminal,
@@ -364,13 +377,12 @@ fn present(
         mode,
         colors,
         terminal_buttons,
+        keep,
         settling: Cell::new(false),
         accent_asked: Latest::default(),
+        accenting: Cell::new(false),
+        saving: Cell::new(false),
     });
-    let keep = gtk::Button::builder()
-        .label(action)
-        .css_classes(["suggested-action"])
-        .build();
     let cancel = gtk::Button::with_label(&tr("Cancel"));
     let header = window_handle::header_bar(
         adw::HeaderBar::builder()
@@ -378,7 +390,7 @@ fn present(
             .show_end_title_buttons(false),
     );
     header.pack_start(&cancel);
-    header.pack_end(&keep);
+    header.pack_end(&editor.keep);
     let view = adw::ToolbarView::builder().content(&page).build();
     view.add_top_bar(&header);
     let dialog = Dialog::builder(Some(parent))
@@ -391,8 +403,8 @@ fn present(
     draw_map(&editor, &map);
     follow_accent(&editor, &accent, &map, style);
     ask_before_closing(&editor, &dialog, &cancel);
-    keep_when_named(&editor, &keep);
-    save_on_click(&editor, &dialog, &keep, style, replaced, saved);
+    keep_when_named(&editor);
+    save_on_click(&editor, &dialog, &view, style, replaced, saved);
     dialog.present();
 }
 
@@ -450,7 +462,11 @@ fn follow_accent(
         ]
         .map(str::to_owned);
         let question = now.accent_asked.ask();
-        let document = Value::Object(now.edited()).to_string();
+        now.accenting.set(true);
+        now.allow_saving();
+        let asked = now.edited();
+        let document = Value::Object(asked.clone()).to_string();
+        let accent = accent.downgrade();
         style.call(args.to_vec(), Some(document), move |answer| {
             let (Some(editor), Some(map)) = (editor.upgrade(), map.upgrade()) else {
                 return;
@@ -458,16 +474,26 @@ fn follow_accent(
             if !editor.accent_asked.is(question) {
                 return;
             }
+            editor.accenting.set(false);
+            editor.allow_saving();
             let accented = match answer {
                 Ok(printed) => serde_json::from_str::<Value>(&printed).unwrap_or_default(),
                 Err(error) => {
-                    log::warn!("BigStyle did not give the theme that accent: {error}");
+                    if let Some(accent) = accent.upgrade() {
+                        report(
+                            &accent,
+                            &tr("The accent could not be used"),
+                            &error.to_string(),
+                        );
+                    }
                     return;
                 }
             };
             editor.settling.set(true);
             for (role, button) in &editor.colors {
+                // One chosen by hand meanwhile is newer than the answer.
                 if ACCENT_ROLES.contains(role)
+                    && asked["colors"][*role] == hex(&button.rgba())
                     && let Some(color) = accented["colors"][*role]
                         .as_str()
                         .and_then(|color| gdk::RGBA::parse(color).ok())
@@ -481,14 +507,14 @@ fn follow_accent(
     });
 }
 
-/// Saving waits for a name.
-fn keep_when_named(editor: &Editor, keep: &gtk::Button) {
-    editor
-        .name
-        .bind_property("text", keep, "sensitive")
-        .transform_to(|_, name: String| Some(!name.trim().is_empty()))
-        .sync_create()
-        .build();
+fn keep_when_named(editor: &Rc<Editor>) {
+    editor.allow_saving();
+    let named = Rc::downgrade(editor);
+    editor.name.connect_changed(move |_| {
+        if let Some(editor) = named.upgrade() {
+            editor.allow_saving();
+        }
+    });
 }
 
 /// Escape and Cancel ask first when they would throw changes away.
@@ -508,6 +534,10 @@ fn ask_before_closing(editor: &Rc<Editor>, dialog: &Dialog, cancel: &gtk::Button
         let Some(dialog) = weak.upgrade() else {
             return;
         };
+        if held.saving.get() {
+            // It closes once the theme is saved.
+            return;
+        }
         if !held.unsaved() {
             dialog.force_close();
             return;
@@ -541,26 +571,30 @@ fn ask_before_closing(editor: &Rc<Editor>, dialog: &Dialog, cancel: &gtk::Button
 fn save_on_click(
     editor: &Rc<Editor>,
     dialog: &Dialog,
-    keep: &gtk::Button,
+    view: &adw::ToolbarView,
     style: &Style,
     replaced: Option<String>,
     saved: impl Fn(&Style, &Saved) + 'static,
 ) {
-    let (editor, dialog, style, saved) = (
+    let (weak, dialog, view, style, saved) = (
         Rc::downgrade(editor),
         dialog.downgrade(),
+        view.downgrade(),
         style.clone(),
         Rc::new(saved),
     );
-    keep.connect_clicked(move |keep| {
-        let Some(editor) = editor.upgrade() else {
+    editor.keep.connect_clicked(move |_| {
+        let (Some(now), Some(shown)) = (weak.upgrade(), view.upgrade()) else {
             return;
         };
-        keep.set_sensitive(false);
-        let document = Value::Object(editor.edited()).to_string();
-        let (dialog, keep, saved, wearer) = (
+        // What is changed from here on would not be in the file.
+        now.saving.set(true);
+        shown.set_sensitive(false);
+        let document = Value::Object(now.edited()).to_string();
+        let (editor, dialog, view, saved, wearer) = (
+            weak.clone(),
             dialog.clone(),
-            keep.downgrade(),
+            view.clone(),
             Rc::clone(&saved),
             style.clone(),
         );
@@ -576,9 +610,10 @@ fn save_on_click(
                     saved(&wearer, &theme);
                 }
                 Err(error) => {
-                    if let Some(keep) = keep.upgrade() {
-                        keep.set_sensitive(true);
-                        report(&keep, &tr("The theme was not saved"), &error.to_string());
+                    if let (Some(editor), Some(view)) = (editor.upgrade(), view.upgrade()) {
+                        editor.saving.set(false);
+                        view.set_sensitive(true);
+                        report(&view, &tr("The theme was not saved"), &error.to_string());
                     }
                 }
             },
