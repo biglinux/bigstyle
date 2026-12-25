@@ -9,7 +9,7 @@ use gtk::{gdk, gio, glib};
 
 use crate::picture::{Look, Picture, window};
 use crate::rows::{Tile, control_row, section, switch_row, tile_row, toggle_row, wide_row};
-use crate::style::Style;
+use crate::style::{Style, hold};
 use crate::{editor, gallery, tr};
 
 /// A theme document is far smaller; BigStyle refuses one past its own limit.
@@ -354,23 +354,26 @@ pub fn import(row: &gtk::Widget, style: &Style) {
         let Some(path) = file_dialog::local_path(answer) else {
             return;
         };
+        let held = hold();
+        let failed = move |why: &str| {
+            if let Some(row) = row.upgrade() {
+                report(&row, &tr("The theme was not imported"), why);
+            }
+        };
         spawn_blocking_result(
             move || read_theme(&path),
             move |read| {
-                let Some(row) = row.upgrade() else {
-                    return;
-                };
-                let failed = tr("The theme was not imported");
                 match read {
                     Ok(document) => {
                         let adopt = style.clone();
                         editor::save(&style, document, None, move |saved| match saved {
                             Ok(saved) => wear(&adopt, &saved),
-                            Err(error) => report(&row, &failed, &error.to_string()),
+                            Err(error) => failed(&error.to_string()),
                         });
                     }
-                    Err(error) => report(&row, &failed, &error.to_string()),
+                    Err(error) => failed(&error.to_string()),
                 }
+                drop(held);
             },
         );
     });
@@ -408,6 +411,7 @@ pub fn export(row: &gtk::Widget, style: &Style) {
                 report(&row, &tr("The theme was not exported"), why);
             }
         };
+        let held = hold();
         style.call(
             vec!["show-theme".to_owned()],
             None,
@@ -422,6 +426,7 @@ pub fn export(row: &gtk::Widget, style: &Style) {
                         if let Err((_, error)) = written {
                             failed(error.message());
                         }
+                        drop(held);
                     },
                 ),
                 Err(error) => failed(&error.to_string()),

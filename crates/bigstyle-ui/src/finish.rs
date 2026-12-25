@@ -291,12 +291,16 @@ fn transparency_group(style: &Style, blur: bool) -> adw::PreferencesGroup {
         group.add(&transparency_row(style, key, &name, &more));
     }
     if blur {
-        group.add(&switch_row(
-            style,
-            "blur",
-            &tr("Blur"),
-            &tr("Softens what shows through"),
-        ));
+        let row = switch_row(style, "blur", &tr("Blur"), "");
+        style.follow(&row, |row, style| {
+            let reduced = style.value("effects_reduced").as_deref() == Some("true");
+            row.set_subtitle(&if reduced {
+                tr("Off while the desktop reduces visual effects")
+            } else {
+                tr("Softens what shows through")
+            });
+        });
+        group.add(&row);
     }
     style.follow(&more, |more, style| {
         let past = PARTS

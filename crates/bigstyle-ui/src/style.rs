@@ -72,7 +72,7 @@ impl Change {
 }
 
 /// Keep the program running, its last window closed too, while this is held.
-fn hold() -> Option<gio::ApplicationHoldGuard> {
+pub(crate) fn hold() -> Option<gio::ApplicationHoldGuard> {
     gio::Application::default().map(|app| app.hold())
 }
 

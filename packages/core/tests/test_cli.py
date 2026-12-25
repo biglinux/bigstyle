@@ -79,7 +79,7 @@ def test_apply_says_why_roles_are_refused(
     assert main(["apply", "--profile", str(tmp_path / "grey.json")]) == 0
 
     # Even black on this grey is APCA Lc 50, under the 75 body text needs.
-    assert "Big Claro publishes no color roles: ink" in capsys.readouterr().err
+    assert "bigstyle: note: Big Claro publishes no color roles: ink" in capsys.readouterr().err
 
 
 def test_cli_preview_has_no_side_effects(
