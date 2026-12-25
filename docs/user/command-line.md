@@ -67,7 +67,9 @@ prints and `set` takes:
 | `subpixel` | `none`, `rgb`, `bgr`, `vrgb`, `vbgr`: the order of the screen's colored stripes |
 | `font_dpi` | `96` to `192`, or `screen` for the screen's own |
 | `icons` | an installed icon set, such as `Papirus`; `current` prints it empty when none is named |
-| `flatpak` | `true` or `false`: Flatpak programs may read the style; until you turn it off, a change grants it |
+| `flatpak` | `true` or `false`: Flatpak programs may read the style; until you turn it off, a change grants it and prints `flatpak=true` |
+| `flatpak_refused` | the paths your Flatpak permissions refuse, where they refuse one; printed by `current` only |
+| `flatpak_grantable` | beside it, whether `flatpak` can be `true` all the same; printed by `current` only |
 
 Every built-in theme has a sibling in the other scheme, so `mode=` moves
 Catppuccin Latte to Catppuccin Mocha. A theme you made has none and moves to
@@ -108,6 +110,21 @@ default. Elsewhere `set` refuses them.
 While the compositor's "Reduce visual effects" is on, it draws no shadow and
 no glow whatever these say.
 
+## Back to the defaults
+
+```sh
+bigstyle reset
+bigstyle reset corners text_points
+```
+
+`reset` puts back what a new desktop starts with: the keys named, or, without
+one, the default theme of the scheme in use and every key
+`current --defaults` prints but the compositor's own (its blur, the outline's
+line and glow, and the shadows). The icon set and your themes stay. What cannot go back,
+such as a font that is not installed or Flatpak access your permissions refuse,
+stays as it is, and a warning says why. A text size that goes back takes the
+terminal font toward its own default, never past it.
+
 ## Undo a `set`
 
 A key already at its value changes nothing, so setting back the values
@@ -115,6 +132,7 @@ A key already at its value changes nothing, so setting back the values
 
 - `current` prints corners as the nearest named step. A radius between the
   steps, from a theme file, comes back as that step.
+- A theme edited since is worn as it is saved, not as it was.
 - An accent without a name prints as `accent=custom`; set it again with the
   color `accent_color` printed.
 - `icons` takes only an installed set. When `current` printed it empty,

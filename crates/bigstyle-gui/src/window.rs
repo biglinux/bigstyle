@@ -117,6 +117,9 @@ pub(crate) fn open(app: &adw::Application) {
     window.set_content(Some(&split));
 
     add_actions(&window, &style);
+    for (action, keys, _) in shortcuts() {
+        app.set_accels_for_action(action, &[keys]);
+    }
     style.load();
     window.present();
 }
@@ -133,6 +136,7 @@ fn main_menu() -> gio::Menu {
     });
     append_shared_section(&menu, None, "about", || {
         let section = gio::Menu::new();
+        section.append(Some(&tr("Keyboard shortcuts")), Some("win.shortcuts"));
         section.append(Some(&tr("About BigStyle")), Some("win.about"));
         section
     });
@@ -149,7 +153,69 @@ fn add_actions(window: &adw::ApplicationWindow, style: &Style) {
     let about = gio::ActionEntry::builder("about")
         .activate(|window: &adw::ApplicationWindow, _, _| super::about(window))
         .build();
-    window.add_action_entries([restore, about]);
+    let keys = gio::ActionEntry::builder("shortcuts")
+        .activate(|window: &adw::ApplicationWindow, _, _| {
+            // Kept: libadwaita does not free a shortcuts dialog.
+            big_gtk_kit::dialog::present_kept(window, shortcuts_dialog);
+        })
+        .build();
+    let themes = THEME_ACTIONS.map(|(name, run)| {
+        let style = style.clone();
+        gio::ActionEntry::builder(name)
+            .activate(move |window: &adw::ApplicationWindow, _, _| run(window.upcast_ref(), &style))
+            .build()
+    });
+    window.add_action_entries([restore, about, keys]);
+    window.add_action_entries(themes);
+    if let Some(edit) = window
+        .lookup_action("edit")
+        .and_downcast::<gio::SimpleAction>()
+    {
+        style.follow(window, move |_, style| {
+            edit.set_enabled(colors::wears_own(style));
+        });
+    }
+}
+
+type OnTheme = fn(&gtk::Widget, &Style);
+
+/// The rows of "Your themes" that a key reaches from any page.
+const THEME_ACTIONS: [(&str, OnTheme); 4] = [
+    ("edit", colors::edit_current),
+    ("create", colors::create_from_current),
+    ("import", colors::import),
+    ("export", colors::export),
+];
+
+/// Every key of the window: its action, the key and what it does.
+fn shortcuts() -> [(&'static str, &'static str, String); 7] {
+    [
+        ("win.edit", "<Control>e", tr("Edit your theme in use")),
+        (
+            "win.create",
+            "<Control>n",
+            tr("Create a theme from the current one"),
+        ),
+        ("win.import", "<Control>o", tr("Import a theme")),
+        ("win.export", "<Control>s", tr("Export the current theme")),
+        (
+            "win.shortcuts",
+            "<Control>question",
+            tr("Keyboard shortcuts"),
+        ),
+        ("window.close", "<Control>w", tr("Close the window")),
+        ("app.quit", "<Control>q", tr("Quit")),
+    ]
+}
+
+fn shortcuts_dialog() -> adw::ShortcutsDialog {
+    let section = adw::ShortcutsSection::new(None);
+    for (_, keys, title) in shortcuts() {
+        section.add(adw::ShortcutsItem::new(&title, keys));
+    }
+    let dialog = adw::ShortcutsDialog::new();
+    dialog.add(section);
+    dialog
 }
 
 fn ask_restore(window: &adw::ApplicationWindow, style: &Style) {

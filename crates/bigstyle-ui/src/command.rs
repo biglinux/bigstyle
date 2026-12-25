@@ -42,6 +42,15 @@ impl fmt::Display for Failure {
     }
 }
 
+/// What a call that worked said.
+#[derive(Debug)]
+pub struct Answer {
+    /// Its standard output.
+    pub printed: String,
+    /// What it left out or could not read, each in its words.
+    pub warnings: Vec<String>,
+}
+
 /// Run `program` with `args`, and `input` on its standard input: what it
 /// printed. Blocks for as long as BigStyle takes, about a second for a change.
 ///
@@ -53,7 +62,7 @@ pub fn run<A: AsRef<str>>(
     program: &Path,
     args: &[A],
     input: Option<String>,
-) -> Result<String, Failure> {
+) -> Result<Answer, Failure> {
     let output = BigSubprocessSpec::builder()
         .program(program)
         .args(args.iter().map(AsRef::as_ref))
@@ -62,10 +71,17 @@ pub fn run<A: AsRef<str>>(
         .build()
         .run()
         .map_err(Failure::Run)?;
-    if output.status.success() {
-        return Ok(output.stdout_lossy());
-    }
     let said = output.stderr_lossy();
+    if output.status.success() {
+        return Ok(Answer {
+            printed: output.stdout_lossy(),
+            warnings: said
+                .lines()
+                .filter_map(|line| line.strip_prefix("bigstyle: warning: "))
+                .map(str::to_owned)
+                .collect(),
+        });
+    }
     let last = said
         .lines()
         .rev()

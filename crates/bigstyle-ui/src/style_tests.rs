@@ -44,7 +44,8 @@ impl Fake {
         let at = fake.0.display();
         let script = format!(
             "#!/bin/sh\ncase \"$1 $2\" in\n'current --defaults') cat '{at}/defaults' ;;\n\
-             current*) cat '{at}/current' ;;\nthemes*) if mv '{at}/held' '{at}/taken' 2>/dev/null; then sleep 0.5\n\
+             current*) [ ! -e '{at}/warning' ] || cat '{at}/warning' >&2\n\
+             cat '{at}/current' ;;\nthemes*) if mv '{at}/held' '{at}/taken' 2>/dev/null; then sleep 0.5\n\
              cat '{at}/taken'; else cat '{at}/themes'; fi ;;\n\
              *) printf '%s\\n' \"$*\" >>'{at}/asked'\n\
              [ ! -e '{at}/refusal' ] || {{ cat '{at}/refusal' >&2; exit 2; }}\n\
@@ -328,6 +329,143 @@ fn active_window_reads_bigstyle() {
     });
 }
 
+/// A theme brings its own scheme, so light chosen just before it says nothing more.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn theme_wins_over_an_earlier_mode() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("mode");
+        let style = fake.style();
+        style.set("corners", "soft");
+        style.set("mode", "light");
+        style.set("theme", "Mine");
+        assert!(pump_until(|| fake.asked().len() == 2));
+        assert_eq!(fake.asked(), ["set corners=soft", "set theme=Mine"]);
+    });
+}
+
+/// A moving slider hands over the value it rests at, and any other choice takes
+/// it along at once.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn slider_waits_until_it_rests() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("rest");
+        let style = fake.style();
+        for percent in 1..=5 {
+            style.set_at_rest("transparency_menus", percent.to_string());
+        }
+        style.load();
+        assert_eq!(style.value("transparency_menus").as_deref(), Some("5"));
+        assert!(pump_until(|| !fake.asked().is_empty()));
+        assert_eq!(fake.asked(), ["set transparency_menus=5"]);
+        assert!(pump_until(|| !style.changing()));
+        style.set_at_rest("transparency_menus", "7");
+        style.set("corners", "soft");
+        assert!(pump_until(|| fake.asked().len() == 2));
+        assert_eq!(fake.asked()[1], "set corners=soft transparency_menus=7");
+    });
+}
+
+/// The program ends once the changes behind the running one are written.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn changes_outlive_the_window() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("close");
+        let style = fake.style();
+        let app = gtk::Application::builder()
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        app.set_default();
+        app.connect_activate(move |app| {
+            let window = gtk::ApplicationWindow::new(app);
+            window.present();
+            style.set("corners", "soft");
+            style.set("style", "soft");
+            style.call(vec!["save-theme".to_owned()], None, {
+                let style = style.clone();
+                move |_| style.set("theme", "Mine")
+            });
+            window.close();
+        });
+        app.run_with_args::<&str>(&[]);
+        let asked = fake.asked();
+        assert!(
+            asked.iter().any(|call| call.contains("style=soft")),
+            "{asked:?}"
+        );
+        assert!(
+            asked.iter().any(|call| call.contains("theme=Mine")),
+            "{asked:?}"
+        );
+    });
+}
+
+/// What a call that worked left out is said, until nothing is.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn warnings_are_shown() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("warning");
+        fake.answer(
+            "warning",
+            "Gtk-WARNING: noise\nbigstyle: warning: your themes could not be read: broken\n",
+        );
+        let style = fake.style();
+        let status = crate::status_group(&style, None);
+        assert!(status.is_visible());
+        assert!(has_text(
+            status.upcast_ref(),
+            "your themes could not be read: broken"
+        ));
+        fs::remove_file(fake.0.join("warning")).expect("the warning");
+        style.load();
+        assert!(pump_until(|| !status.is_visible()));
+    });
+}
+
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn refused_flatpak_paths_are_named() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("flatpak");
+        let refused = r#""flatpak": false, "flatpak_refused": "xdg-config/gtk-4.0", "flatpak_grantable": false"#;
+        fake.answer("current", &CURRENT.replace(r#""flatpak": true"#, refused));
+        let style = fake.style();
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        for group in crate::colors::page(&style, None) {
+            page.append(&group);
+        }
+        let words = "Your Flatpak permissions keep apps from reading xdg-config/gtk-4.0";
+        let label = subtree(page.upcast_ref())
+            .into_iter()
+            .find(|widget| {
+                widget
+                    .downcast_ref::<gtk::Label>()
+                    .is_some_and(|label| label.label() == words)
+            })
+            .expect("the paths");
+        assert!(!label.is_sensitive());
+    });
+}
+
+/// `widget` and everything under it.
+fn subtree(widget: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = vec![widget.clone()];
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        found.extend(subtree(&widget));
+        child = widget.next_sibling();
+    }
+    found
+}
+
 /// Restore puts back only what differs, and offers itself only then.
 #[test]
 #[ignore = "display: needs a GTK display"]
@@ -342,7 +480,10 @@ fn restore_covers_what_differs() {
         assert!(!style.changed(&["icons"]));
         style.restore(&["style", "text_points", "icons"]);
         assert!(pump_until(|| !fake.asked().is_empty()));
-        assert_eq!(fake.asked(), ["set text_points=10"]);
+        assert_eq!(fake.asked(), ["reset text_points"]);
+        style.restore_all();
+        assert!(pump_until(|| fake.asked().len() == 2));
+        assert_eq!(fake.asked()[1], "reset");
     });
 }
 

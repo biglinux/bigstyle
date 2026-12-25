@@ -597,6 +597,11 @@ def test_saved_theme_is_listed_and_renamed(
     assert wearing["apps"] == {"bigterminal": "user-mine"}
 
 
+def _given(monkeypatch: pytest.MonkeyPatch, document: dict[str, object]) -> None:
+    stdin = TextIOWrapper(BytesIO(json.dumps(document).encode()))
+    monkeypatch.setattr("sys.stdin", stdin)
+
+
 @pytest.mark.parametrize("name", ["-mine", "-"])
 def test_theme_named_like_an_option(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
@@ -606,22 +611,18 @@ def test_theme_named_like_an_option(
     assert main(["show-theme", "Nord"]) == 0
     document = {**json.loads(capsys.readouterr().out), "name": name}
 
-    def given(document: dict[str, object]) -> None:
-        stdin = TextIOWrapper(BytesIO(json.dumps(document).encode()))
-        monkeypatch.setattr("sys.stdin", stdin)
-
-    given(document)
+    _given(monkeypatch, document)
     assert main(["save-theme", "-"]) == 0
     capsys.readouterr()
 
     assert main(["show-theme", "--", name]) == 0
     assert json.loads(capsys.readouterr().out)["name"] == name
-    given(document)
+    _given(monkeypatch, document)
     assert main(["show-theme", "--profile", "-", "--accent", "#8a2be2"]) == 0
     accented = json.loads(capsys.readouterr().out)
     assert accented["name"] == name
     assert accented["colors"]["accent_bg_color"] != document["colors"]["accent_bg_color"]
-    given({**document, "name": "Mine"})
+    _given(monkeypatch, {**document, "name": "Mine"})
     assert main(["save-theme", "-", f"--replace={name}"]) == 0
     assert json.loads(capsys.readouterr().out)["name"] == "Mine"
     assert name not in _themes(capsys)
@@ -673,3 +674,116 @@ def test_icon_sets_are_those_set_takes(
     assert main(["icon-sets", "--json"]) == 0
 
     assert json.loads(capsys.readouterr().out) == [{"name": "Sample", "label": "Sample"}]
+
+
+def test_edited_theme_is_worn_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    capsys.readouterr()
+    assert main(["show-theme", "Nord"]) == 0
+    document = {**json.loads(capsys.readouterr().out), "name": "Mine"}
+    _given(monkeypatch, document)
+    assert main(["save-theme", "-"]) == 0
+    assert main(["set", "theme=Mine"]) == 0
+    _given(monkeypatch, {**document, "colors": {**document["colors"], "card_bg_color": "#123456"}})
+    assert main(["save-theme", "-", "--replace=Mine"]) == 0
+    capsys.readouterr()
+
+    assert main(["set", "theme=Mine", "accent=theme"]) == 0
+
+    assert capsys.readouterr().out == "theme=Mine accent=theme\n"
+    worn = json.loads((tmp_path / "state" / "bigstyle" / "profile.json").read_text())
+    assert worn["colors"]["card_bg_color"] == "#123456"
+    assert main(["set", "theme=Mine", "accent=theme"]) == 0
+    assert capsys.readouterr().out == "Nothing to change.\n"
+
+
+def test_set_finishes_a_cut_change(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every part is written again, the fonts among them, though `current` reads the same."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "theme=Nord", "text_points=12"]) == 0
+    fonts = tmp_path / "config" / "gtk-3.0" / "settings.ini"
+    written = fonts.read_text()
+    fonts.write_text(re.sub(r"^gtk-font-name=.*\n", "", written, flags=re.MULTILINE))
+    (tmp_path / "state" / "bigstyle" / "unfinished").touch()
+
+    assert main(["set", "theme=Nord"]) == 0
+
+    assert sorted(fonts.read_text().splitlines()) == sorted(written.splitlines())
+    capsys.readouterr()
+    assert main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "applied"
+
+
+def test_reset_skips_what_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    monkeypatch.setattr("bigstyle.cli.installed_families", lambda: ("Sample Sans", "Sample Mono"))
+    changes = ["theme=Nord", "corners=square", "text_points=14", "font=Sample Sans", "accent=red"]
+    assert main(["set", "flatpak=false", *changes]) == 0
+    overrides = tmp_path / "data" / "flatpak" / "overrides" / "global"
+    overrides.parent.mkdir(parents=True, exist_ok=True)
+    refused = "".join(f"!{path};" for path in sorted(MANAGED_PATHS))
+    overrides.write_text(f"[Context]\nfilesystems={refused}\n")
+    capsys.readouterr()
+
+    assert main(["reset"]) == 0
+
+    said = capsys.readouterr().err
+    assert "warning: flatpak stays as it is: " in said
+    assert "warning: font stays as it is: " in said
+    current = _current(capsys)
+    assert (current["theme"], current["corners"], current["accent"]) == (
+        "Big Escuro",
+        "round",
+        "theme",
+    )
+    assert (current["text_points"], current["font"]) == (10, "Sample Sans")
+    assert (current["flatpak"], current["flatpak_grantable"]) == (False, False)
+    assert "xdg-config/gtk-4.0" in str(current["flatpak_refused"])
+
+
+@pytest.mark.parametrize(
+    ("text", "monospace", "expected"),
+    [(24, 10, 10), (14, 14, 10), (14, 12, 10), (12, 14, 12), (8, 8, 10), (14, 8, 8)],
+)
+def test_reset_text_keeps_the_terminal_legible(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    text: int,
+    monospace: int,
+    expected: int,
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", f"text_points={text}", f"monospace_points={monospace}"]) == 0
+
+    assert main(["reset", "text_points"]) == 0
+
+    current = _current(capsys)
+    assert (current["text_points"], current["monospace_points"]) == (10, expected)
+
+
+def test_reset_refuses_keys_without_defaults(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+
+    assert main(["reset", "corners", "icons"]) == 2
+
+    assert "'icons' has no default" in capsys.readouterr().err
+
+
+def test_set_says_it_grants_flatpak(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+
+    assert main(["set", "corners=square"]) == 0
+    assert capsys.readouterr().out == "corners=square flatpak=true\n"
+    assert main(["set", "corners=soft"]) == 0
+    assert capsys.readouterr().out == "corners=soft\n"

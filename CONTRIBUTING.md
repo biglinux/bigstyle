@@ -85,14 +85,16 @@ which the suites do not expect.
 env -u XDG_CURRENT_DESKTOP BIGSTYLE_CONTRACT_DISPLAY=1 GTK_A11Y=test pytest -q
 ```
 
-CI runs lint, types, the unit tests and the GTK contract and toolbar galleries.
-The galleries measure pixels as a Wayland session draws them, so CI starts a
+CI runs lint, types, the unit tests, the GTK contract and toolbar galleries and
+the window's display tests
+(`BIG_RUN_UI_SMOKE=1 cargo test --workspace -- --include-ignored`), except
+`active_window_reads_bigstyle`, which needs a session with a keyboard. The
+galleries measure pixels as a Wayland session draws them, so CI starts a
 headless Mutter for them (`.github/workflows/ci.yml`); under Xvfb, an X11
 display, their measurements do not hold.
 
-CI runs no other rendered suite. The window's display tests
-(`BIG_RUN_UI_SMOKE=1 cargo test --workspace -- --include-ignored`), the GTK 3 module's display tests and the other rendered tests in
-`packages/core/tests` run only where you start them. Before you open a pull
+CI runs no other rendered suite. The GTK 3 module's display tests and the other
+rendered tests in `packages/core/tests` run only where you start them. Before you open a pull
 request, run them all with the `env -u XDG_CURRENT_DESKTOP` command above, on a
 display of their own.
 
@@ -150,7 +152,8 @@ from the top of the checkout:
 
 ```sh
 xgettext --files-from=po/POTFILES.in --language=Rust --keyword --keyword=tr \
-  --from-code=UTF-8 --no-wrap --sort-by-file --add-location=file --package-name=BigStyle --output=po/bigstyle.pot
+  --from-code=UTF-8 --no-wrap --sort-by-file --add-location=file \
+  --package-name=BigStyle --output=po/bigstyle.pot
 msgmerge --update --backup=none po/pt_BR.po po/bigstyle.pot
 msgfmt --check --output-file=/dev/null po/pt_BR.po
 ```

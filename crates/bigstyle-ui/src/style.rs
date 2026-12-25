@@ -2,16 +2,20 @@
 //! What BigStyle says is in use, and the changes on their way to it.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use big_gtk_kit::task::spawn_blocking_result;
-use gtk::glib;
 use gtk::prelude::*;
+use gtk::{gio, glib};
 use serde_json::Value;
 
 use crate::command::{Failure, run};
+
+/// How long a slider or a number field rests before its value is used.
+const REST: Duration = Duration::from_millis(400);
 
 /// BigStyle's settings by key, each value spelled as `bigstyle set` takes it.
 type Values = BTreeMap<String, String>;
@@ -45,13 +49,38 @@ pub(crate) enum Said {
     Unread(String),
     /// A change was refused, in these words.
     Refused(String),
+    /// Something was left out or could not be read, in these words.
+    Warned(String),
+}
+
+/// One call that changes what is in use.
+enum Change {
+    Set(Values),
+    /// These keys, or every one, back to their defaults.
+    Reset(Vec<String>),
+}
+
+impl Change {
+    fn args(self) -> Vec<String> {
+        match self {
+            Self::Set(values) => std::iter::once("set".to_owned())
+                .chain(values.iter().map(|(key, value)| format!("{key}={value}")))
+                .collect(),
+            Self::Reset(keys) => std::iter::once("reset".to_owned()).chain(keys).collect(),
+        }
+    }
+}
+
+/// Keep the program running, its last window closed too, while this is held.
+fn hold() -> Option<gio::ApplicationHoldGuard> {
+    gio::Application::default().map(|app| app.hold())
 }
 
 /// BigStyle as the pages of one window see it: each value it uses, the themes,
 /// and one change at a time on its way, off the main loop.
 ///
 /// Changes made while a call runs wait, the latest value of each key winning,
-/// and BigStyle is read again once nothing waits.
+/// and BigStyle is read again once nothing waits. The program runs until then.
 #[derive(Clone)]
 pub struct Style(Rc<Inner>);
 
@@ -66,7 +95,9 @@ struct Inner {
     themes_for: RefCell<Option<String>>,
     themes_asked: Latest,
     themes_wanted: Cell<bool>,
-    queued: RefCell<Values>,
+    queued: RefCell<VecDeque<Change>>,
+    /// Runs out once the slider or number field in use rests.
+    resting: RefCell<Option<glib::SourceId>>,
     busy: Cell<bool>,
     reading: Cell<bool>,
     said: RefCell<Said>,
@@ -111,6 +142,7 @@ impl Style {
             themes_asked: Latest::default(),
             themes_wanted: Cell::new(false),
             queued: RefCell::default(),
+            resting: RefCell::default(),
             busy: Cell::new(false),
             reading: Cell::new(false),
             said: RefCell::new(Said::Nothing),
@@ -121,7 +153,7 @@ impl Style {
     /// Read what is in use, unless a read or a change is under way.
     pub fn load(&self) {
         let inner = &self.0;
-        if inner.reading.get() || inner.busy.get() {
+        if inner.reading.get() || self.changing() {
             return;
         }
         let Some(program) = (inner.find)() else {
@@ -134,8 +166,9 @@ impl Style {
         let style = self.downgrade();
         spawn_blocking_result(
             move || {
-                let defaults = first
-                    .then(|| values(&run(&program, &["current", "--defaults", "--json"], None)?));
+                let defaults = first.then(|| {
+                    values(&run(&program, &["current", "--defaults", "--json"], None)?.printed)
+                });
                 (current(&program), defaults)
             },
             move |(read, defaults)| {
@@ -151,7 +184,7 @@ impl Style {
                     None => {}
                 }
                 // A change made meanwhile reads again when it ends.
-                if !style.0.busy.get() {
+                if !style.changing() {
                     style.take(read);
                 }
             },
@@ -214,34 +247,21 @@ impl Style {
 
     /// Put `keys` back to the values a new desktop starts with.
     pub(crate) fn restore(&self, keys: &[&str]) {
-        self.change(self.restoring(keys));
+        let defaults = self.restoring(keys);
+        if !defaults.is_empty() {
+            let keys = defaults.keys().cloned().collect();
+            self.queue(Change::Reset(keys), defaults);
+            self.send_now();
+        }
     }
 
-    /// Put every setting back to what a new desktop starts with, in the theme
-    /// BigStyle comes with for the scheme in use. The outline's line and the
-    /// shadows are the compositor's, on no page here, and stay.
+    /// Put every setting of BigStyle's own back to what a new desktop starts
+    /// with, as `bigstyle reset` does.
     pub fn restore_all(&self) {
-        let compositors = |key: &str| {
-            ["outline_width", "outline_glow", "shadow_", "menu_shadow_"]
-                .iter()
-                .any(|start| key.starts_with(start))
-        };
-        let keys: Vec<String> = self
-            .0
-            .defaults
-            .borrow()
-            .keys()
-            .filter(|key| !compositors(key))
-            .cloned()
-            .collect();
-        let mut changes = self.restoring(&keys.iter().map(String::as_str).collect::<Vec<_>>());
-        let dark = self.value("mode").as_deref() == Some("dark");
-        if let Some(first) = self.themes().iter().find(|theme| theme.dark == dark)
-            && self.value("theme").as_ref() != Some(&first.name)
-        {
-            changes.insert("theme".to_owned(), first.name.clone());
+        if self.answered() {
+            self.queue(Change::Reset(Vec::new()), Values::new());
+            self.send_now();
         }
-        self.change(changes);
     }
 
     fn restoring(&self, keys: &[&str]) -> Values {
@@ -259,39 +279,95 @@ impl Style {
 
     /// Use `value` for `key`, unless it is in use already.
     pub fn set(&self, key: &str, value: impl Into<String>) {
-        let value = value.into();
-        if self.value(key).as_ref() != Some(&value) {
-            self.change(Values::from([(key.to_owned(), value)]));
+        if self.queue_set(key, value.into()) {
+            self.send_now();
         }
+    }
+
+    /// [`Self::set`] for a control that passes through values on the way to
+    /// the chosen one: BigStyle gets the last, once it rests.
+    pub(crate) fn set_at_rest(&self, key: &str, value: impl Into<String>) {
+        if !self.queue_set(key, value.into()) {
+            return;
+        }
+        self.cancel_rest();
+        let (style, held) = (self.clone(), hold());
+        let rest = glib::timeout_add_local_once(REST, move || {
+            style.0.resting.take();
+            style.send();
+            drop(held);
+        });
+        self.0.resting.replace(Some(rest));
     }
 
     /// Use every value of `values` in one change.
     pub(crate) fn set_all(&self, values: &[(&str, &str)]) {
-        self.change(
-            values
+        if self.answered() {
+            let values: Values = values
                 .iter()
                 .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-                .collect(),
-        );
+                .collect();
+            self.queue(Change::Set(values.clone()), values);
+            self.send_now();
+        }
     }
 
-    fn change(&self, changes: Values) {
-        // Nothing to lay a change over: the page says why.
-        if changes.is_empty() || !self.answered() {
-            return;
+    /// Whether `value` had to be queued. Before BigStyle answered there is
+    /// nothing to change: the page says why.
+    fn queue_set(&self, key: &str, value: String) -> bool {
+        if !self.answered() || self.value(key).as_ref() == Some(&value) {
+            return false;
         }
+        let values = Values::from([(key.to_owned(), value)]);
+        self.queue(Change::Set(values.clone()), values);
+        true
+    }
+
+    /// Put `change` behind the ones waiting, and show `values` meanwhile.
+    fn queue(&self, change: Change, values: Values) {
         if let Some(shown) = self.0.shown.borrow_mut().as_mut() {
-            shown.extend(changes.clone());
+            shown.extend(values);
         }
-        self.0.queued.borrow_mut().extend(changes);
+        let mut queued = self.0.queued.borrow_mut();
+        match (queued.back_mut(), change) {
+            (Some(Change::Set(waiting)), Change::Set(values)) => {
+                // A theme brings its own scheme, over one chosen before it.
+                if values.contains_key("theme") {
+                    waiting.remove("mode");
+                }
+                waiting.extend(values);
+            }
+            (_, change) => queued.push_back(change),
+        }
+        drop(queued);
         self.follow_all();
+    }
+
+    fn cancel_rest(&self) {
+        if let Some(rest) = self.0.resting.take() {
+            big_gtk_kit::source::remove(rest);
+        }
+    }
+
+    fn send_now(&self) {
+        self.cancel_rest();
         self.send();
     }
 
-    /// Hand what waits to BigStyle in one call, unless one is already running.
+    /// Whether a change is on its way: what BigStyle reads meanwhile is not
+    /// what the page shows.
+    fn changing(&self) -> bool {
+        self.0.busy.get() || !self.0.queued.borrow().is_empty()
+    }
+
+    /// Hand the first change that waits to BigStyle, unless one is already
+    /// running or a control still moves.
     fn send(&self) {
         let inner = &self.0;
-        if inner.busy.get() || inner.queued.borrow().is_empty() {
+        if inner.busy.get() || inner.resting.borrow().is_some() {
+            return;
+        }
+        if inner.queued.borrow().is_empty() {
             return;
         }
         let Some(program) = (inner.find)() else {
@@ -299,45 +375,58 @@ impl Style {
             self.load();
             return;
         };
-        let changes = inner.queued.take();
+        let Some(change) = inner.queued.borrow_mut().pop_front() else {
+            return;
+        };
         inner.busy.set(true);
-        // Held until the answer: closing the window does not lose a change
-        // that waits behind this one.
-        let style = self.clone();
+        // The answer hands over what waits behind this change, after the last
+        // window closed too.
+        let (style, held) = (self.clone(), hold());
         spawn_blocking_result(
             move || {
-                let args: Vec<String> = std::iter::once("set".to_owned())
-                    .chain(changes.iter().map(|(key, value)| format!("{key}={value}")))
-                    .collect();
-                (run(&program, &args, None), current(&program))
+                let mut warnings = Vec::new();
+                let changed = run(&program, &change.args(), None);
+                let refused = changed.map(|answer| warnings = answer.warnings).err();
+                let read = current(&program).map(|(values, unread)| {
+                    warnings.extend(unread);
+                    warnings.dedup();
+                    (values, warnings)
+                });
+                (refused, read)
             },
-            move |(set, read)| {
+            move |(refused, read)| {
                 style.0.busy.set(false);
-                let refused = set.err().map(|error| {
+                let refused = refused.map(|error| {
                     log::warn!("BigStyle did not make a change: {error}");
                     Said::Refused(error.to_string())
                 });
-                if style.0.queued.borrow().is_empty() {
-                    style.take(read);
-                } else {
+                if refused.is_none() && matches!(style.said(), Said::Refused(_)) {
+                    style.0.said.replace(Said::Nothing);
+                }
+                if style.changing() {
                     style.send();
+                } else {
+                    style.take(read);
                 }
                 if let Some(refused) = refused {
                     style.say(refused);
-                } else if matches!(style.said(), Said::Refused(_)) {
-                    style.say(Said::Nothing);
                 }
+                drop(held);
             },
         );
     }
 
     /// Show what a read found.
-    fn take(&self, read: Result<Values, Failure>) {
+    fn take(&self, read: Result<(Values, Vec<String>), Failure>) {
         match read {
-            Ok(settings) => {
+            Ok((settings, warnings)) => {
                 self.0.shown.replace(Some(settings));
-                if matches!(self.said(), Said::Missing | Said::Unread(_)) {
-                    self.0.said.replace(Said::Nothing);
+                if !matches!(self.said(), Said::Refused(_)) {
+                    self.0.said.replace(if warnings.is_empty() {
+                        Said::Nothing
+                    } else {
+                        Said::Warned(warnings.join("\n"))
+                    });
                 }
                 self.follow_all();
                 self.list_themes();
@@ -453,7 +542,7 @@ impl Style {
         let question = self.0.themes_asked.ask();
         let style = self.downgrade();
         spawn_blocking_result(
-            move || themes(&run(&program, &["themes", "--json"], None)?),
+            move || themes(&run(&program, &["themes", "--json"], None)?.printed),
             move |listed| {
                 let Some(style) = style.upgrade() else {
                     return;
@@ -476,8 +565,9 @@ impl Style {
         );
     }
 
-    /// Run a command that is not a setting, off the main loop, and give its
-    /// answer to `done`.
+    /// Run a command that is not a setting, off the main loop, and give what it
+    /// printed to `done`, after the last window closed too. The status line says
+    /// what it warned of.
     pub fn call(
         &self,
         args: Vec<String>,
@@ -488,7 +578,21 @@ impl Style {
             done(Err(Failure::Missing));
             return;
         };
-        spawn_blocking_result(move || run(&program, &args, input), done);
+        let (style, held) = (self.downgrade(), hold());
+        spawn_blocking_result(
+            move || run(&program, &args, input),
+            move |answer| {
+                done(answer.map(|answer| {
+                    if let Some(style) = style.upgrade()
+                        && !answer.warnings.is_empty()
+                    {
+                        style.say(Said::Warned(answer.warnings.join("\n")));
+                    }
+                    answer.printed
+                }));
+                drop(held);
+            },
+        );
     }
 
     /// The themes changed on disk: list them again.
@@ -511,8 +615,10 @@ impl WeakStyle {
     }
 }
 
-fn current(program: &std::path::Path) -> Result<Values, Failure> {
-    values(&run(program, &["current", "--json"], None)?)
+/// What is in use, and what of it could not be read.
+fn current(program: &std::path::Path) -> Result<(Values, Vec<String>), Failure> {
+    let answer = run(program, &["current", "--json"], None)?;
+    Ok((values(&answer.printed)?, answer.warnings))
 }
 
 /// The settings `current --json` printed.

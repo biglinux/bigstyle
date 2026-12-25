@@ -32,7 +32,13 @@ struct Program {
 
 impl Program {
     /// Give the program `scheme`, or send it back to the system.
-    fn wear(self: &Rc<Self>, widget: &gtk::Widget, style: &Style, scheme: Option<String>) {
+    /// `widget` shows a refusal, while it is there.
+    fn wear(
+        self: &Rc<Self>,
+        widget: &glib::WeakRef<gtk::Widget>,
+        style: &Style,
+        scheme: Option<String>,
+    ) {
         if *self.scheme.borrow() == scheme {
             return;
         }
@@ -42,7 +48,7 @@ impl Program {
             .into_iter()
             .chain(scheme)
             .collect();
-        let (program, widget, redrawn) = (Rc::clone(self), widget.downgrade(), style.clone());
+        let (program, widget, redrawn) = (Rc::clone(self), widget.clone(), style.clone());
         style.call(args, None, move |answer| {
             if let Err(error) = answer {
                 program.scheme.replace(before);
@@ -116,7 +122,7 @@ pub(crate) fn open(app: &adw::Application, id: &str, name: &str, create: bool) {
         let (program, style) = (Rc::clone(&program), style.clone());
         system.connect_active_notify(move |system| {
             if system.is_active() {
-                program.wear(system.upcast_ref(), &style, None);
+                program.wear(&weak_widget(system), &style, None);
             } else if program.scheme.borrow().is_none() {
                 // Leaving the system's look is choosing a theme.
                 let shown = system.clone();
@@ -136,16 +142,14 @@ pub(crate) fn open(app: &adw::Application, id: &str, name: &str, create: bool) {
     for (title, dark) in [(tr("Light"), false), (tr("Dark"), true)] {
         let group = adw::PreferencesGroup::builder().title(&title).build();
         let (worn, wearer) = (Rc::clone(&program), Rc::clone(&program));
-        let weak = group.downgrade();
+        let weak = weak_widget(&group);
         group.add(&gallery::themes(
             &style,
             &title,
             move |_, theme| theme.dark == dark && theme.scheme.is_some(),
             move |_, theme| *worn.scheme.borrow() == theme.scheme,
             move |style, theme| {
-                if let Some(group) = weak.upgrade() {
-                    wearer.wear(group.upcast_ref(), style, theme.scheme.clone());
-                }
+                wearer.wear(&weak, style, theme.scheme.clone());
             },
         ));
         groups.push(group);
@@ -163,11 +167,9 @@ pub(crate) fn open(app: &adw::Application, id: &str, name: &str, create: bool) {
         edit.connect_clicked(move |edit| {
             if let Some(theme) = program.theme(&style) {
                 let wearer = Rc::clone(&program);
-                let weak = edit.downgrade();
+                let weak = weak_widget(edit);
                 editor::edit(edit.upcast_ref(), &style, &theme, move |style, saved| {
-                    if let Some(edit) = weak.upgrade() {
-                        wearer.wear(edit.upcast_ref(), style, Some(saved.scheme.clone()));
-                    }
+                    wearer.wear(&weak, style, Some(saved.scheme.clone()));
                 });
             }
         });
@@ -206,10 +208,12 @@ fn make_theme(widget: &gtk::Widget, style: &Style, program: &Rc<Program>) {
     };
     let (wearer, weak) = (Rc::clone(program), widget.downgrade());
     editor::copy(widget, style, &theme, move |style, saved| {
-        if let Some(widget) = weak.upgrade() {
-            wearer.wear(&widget, style, Some(saved.scheme.clone()));
-        }
+        wearer.wear(&weak, style, Some(saved.scheme.clone()));
     });
+}
+
+fn weak_widget(widget: &impl IsA<gtk::Widget>) -> glib::WeakRef<gtk::Widget> {
+    widget.upcast_ref::<gtk::Widget>().downgrade()
 }
 
 #[cfg(test)]

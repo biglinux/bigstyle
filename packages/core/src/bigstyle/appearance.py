@@ -5,7 +5,7 @@ functions, so a choice made in one is the choice the other shows.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, fields, replace
 
 from bigstyle.color_math import normalize_hex
@@ -543,13 +543,19 @@ def _whole(key: str, text: str, lowest: int, highest: int, other: str = "") -> i
     return int(text)
 
 
+def _named_theme(name: str, offered: Offered) -> ProfileEntry | None:
+    return next(
+        (
+            entry
+            for entry in all_profile_entries(offered.user_profiles)
+            if entry.profile.name.casefold() == name.casefold()
+        ),
+        None,
+    )
+
+
 def _parsed(key: str, text: str, offered: Offered) -> str | float:
     """Return `text` as `describe` spells the value, or raise ValueError."""
-    if key == "theme":
-        for entry in all_profile_entries(offered.user_profiles):
-            if entry.profile.name.casefold() == text.casefold():
-                return entry.profile.name
-        raise ValueError(f"no theme is named {text!r}")
     if key.startswith("transparency"):
         return _whole(key, text, 0, MAX_TRANSPARENCY)
     if key in ("text_points", "monospace_points"):
@@ -707,20 +713,21 @@ def with_values(appearance: Appearance, values: Mapping[str, str], offered: Offe
         raise ValueError(f"unknown key {unknown[0]!r}; keys are {', '.join(SET_KEYS)}")
     for key in (key for key in KEYS if key in values):
         current = describe(appearance)[key]
+        if key == "theme":
+            # Worn again under its own name: it may have been edited since.
+            entry = _named_theme(values[key], offered)
+            if entry is not None:
+                appearance = with_theme(appearance, entry)
+            elif values[key] != current:
+                raise ValueError(f"no theme is named {values[key]!r}")
+            continue
         if values[key] == spelled(current):
             continue
         value = _parsed(key, values[key], offered)
         if value == current:
             continue
         profile, depth = appearance.profile, appearance.depth
-        if key == "theme":
-            entry = next(
-                entry
-                for entry in all_profile_entries(offered.user_profiles)
-                if entry.profile.name == value
-            )
-            appearance = with_theme(appearance, entry)
-        elif key == "mode":
+        if key == "mode":
             appearance = with_variant(appearance, ThemeVariant(str(value)), offered.user_profiles)
         elif key in ("light_intensity", "dark_intensity"):
             appearance = with_chosen_intensity(
@@ -764,3 +771,35 @@ def with_values(appearance: Appearance, values: Mapping[str, str], offered: Offe
         else:
             appearance = _with_type(appearance, key, value)
     return appearance
+
+
+def with_defaults(
+    appearance: Appearance, keys: Collection[str], offered: Offered
+) -> tuple[Appearance, dict[str, str]]:
+    """Return `appearance` with `keys` as a new desktop has them, and why each one left stays.
+
+    The theme is the default one of the scheme in use. The monospace size follows
+    the interface's toward its own default, never past it.
+    """
+    defaults = {"theme": AppearanceProfile.defaults(appearance.profile.variant).name}
+    defaults |= {key: spelled(value) for key, value in default_values().items()}
+    unknown = sorted(set(keys) - set(defaults))
+    if unknown:
+        raise ValueError(f"{unknown[0]!r} has no default; keys are {', '.join(defaults)}")
+    stock = Typography.defaults()
+    kept: dict[str, str] = {}
+    for key in (key for key in KEYS if key in keys):
+        typography = appearance.typography
+        try:
+            appearance = with_values(appearance, {key: defaults[key]}, offered)
+        except ValueError as error:
+            kept[key] = str(error)
+        if key in ("text_size", "text_points"):
+            size = typography.monospace.size
+            moved = appearance.typography.interface.size - typography.interface.size
+            size += sorted((0.0, moved, stock.monospace.size - size))[1]
+            face = FontFace(typography.monospace.family, round(size, 1))
+            appearance = replace(
+                appearance, typography=appearance.typography.with_face(FontRole.MONOSPACE, face)
+            )
+    return appearance, kept
