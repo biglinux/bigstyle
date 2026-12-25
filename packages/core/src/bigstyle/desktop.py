@@ -633,7 +633,10 @@ def undo_edits(
             return None
         # Only `gtk.css` displaces any text: the earlier theme tool's opening part.
         empty = next((started[place] for place in places if place in started), "")
-        return lambda text, displaced, created: _kept(displaced + take_out(text), created, empty)
+        # A file a cut apply never reached, or a cut restore already did, still opens with it.
+        return lambda text, displaced, created: _kept(
+            displaced + take_out(text.removeprefix(displaced)), created, empty
+        )
 
     return undo
 

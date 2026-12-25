@@ -222,7 +222,7 @@ def _selected_profile(arguments: argparse.Namespace) -> AppearanceProfile:
 _STATUS_TEXT = {
     ApplyState.NOT_APPLIED: "No BigStyle theme is applied.",
     ApplyState.APPLIED: "A BigStyle theme is applied.",
-    ApplyState.RECOVERY_NEEDED: "The next apply, set or restore undoes an interrupted apply.",
+    ApplyState.RECOVERY_NEEDED: "An apply or restore was interrupted: apply or restore again.",
 }
 
 

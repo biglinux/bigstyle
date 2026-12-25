@@ -27,7 +27,7 @@ tables below).
 | --- | --- |
 | `not-applied` | BigStyle has not changed this desktop, or `restore` undid it |
 | `applied` | a theme is applied, and `restore` can put back the desktop from before |
-| `recovery-needed` | an apply was interrupted; the next change or restore undoes it first |
+| `recovery-needed` | an apply or a restore was interrupted; the next change writes over it, and `restore` puts back the desktop from before BigStyle |
 
 ## Change one setting
 

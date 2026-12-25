@@ -111,11 +111,11 @@ def apply_style(
     undo_contrast_flip(paths)
     desktop = desktop or GSettings(environment)
     schemes = scheme_library(_user_profiles(paths) or ())
-    plan = _journaled_plan(
+    plan = _restorable_plan(
         paths, profile, depth, typography, icon_set, flatpak, environment, desktop, schemes
     )
     apply_plan(paths, plan, desktop)
-    # Outside the journal: an apply that fails leaves the library as it was,
+    # Outside the plan: an apply that fails leaves the library as it was,
     # and one the library fails is still told to the desktop before the error.
     unpublished: OSError | ValueError | None = None
     try:
@@ -141,13 +141,13 @@ def preview_style(
     desktop = desktop or GSettings(environment)
     user_profiles = _user_profiles(paths)
     schemes = scheme_library(user_profiles or ())
-    plan = _journaled_plan(paths, profile, depth, None, None, None, environment, desktop, schemes)
+    plan = _restorable_plan(paths, profile, depth, None, None, None, environment, desktop, schemes)
     # As `publish_schemes`: a library whose themes do not read stays as it is.
     library = {} if user_profiles is None else library_files(paths.data_home, depth, schemes)
     return pending_changes(replace(plan, files={**plan.files, **library}), desktop)
 
 
-def _journaled_plan(
+def _restorable_plan(
     paths: UserPaths,
     profile: AppearanceProfile,
     depth: DepthPreferences,
@@ -158,7 +158,7 @@ def _journaled_plan(
     desktop: DesktopSettings,
     schemes: tuple[Scheme, ...],
 ) -> Plan:
-    """Return what `apply_style` publishes under the journal: all but the palette library."""
+    """Return what `apply_style` publishes and restore takes back: all but the palette library."""
     plan = style_plan(paths, profile, depth, typography, icon_set, environment)
     files = dict(plan.files)
     edits = dict(plan.edits)
