@@ -84,7 +84,9 @@ package_bigstylegui() {
   pkgdesc='Choose the BigStyle theme, finish, icons and fonts'
   depends=(
     "bigstyle=$pkgver-$pkgrel"
+    bubblewrap
     cairo
+    fontconfig
     glib2
     glibc
     gtk4
