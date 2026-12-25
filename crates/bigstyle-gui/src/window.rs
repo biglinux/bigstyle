@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The main window: the pages beside their list.
 
+use std::cell::Cell;
+
 use adw::prelude::*;
 use big_gtk_kit::alert::Alert;
 use big_gtk_kit::menu::append_shared_section;
@@ -19,6 +21,7 @@ pub(crate) fn open(app: &adw::Application) {
         .width_request(360)
         .height_request(420)
         .build();
+    style.load_when_active(&window);
     follow_first_apply(&window, &style);
 
     let pages = gtk::Stack::new();
@@ -154,7 +157,7 @@ fn ask_restore(window: &adw::ApplicationWindow, style: &Style) {
         Some(window),
         Some(&tr("Restore everything to the default?")),
         Some(&tr(
-            "Colors, windows, letters and icons go back to how BigStyle comes. The themes you made stay.",
+            "Colors, windows and letters go back to how BigStyle comes. Light or dark, the icon set and the themes you made stay.",
         )),
     );
     alert.add_responses(&[("cancel", &tr("Cancel")), ("restore", &tr("Restore"))]);
@@ -180,9 +183,11 @@ fn follow_first_apply(window: &adw::ApplicationWindow, style: &Style) {
     }
     // Imported by its place, so what it imports beside it is found.
     let import = format!("@import url(\"{}\");", gio::File::for_path(&sheet).uri());
+    let worn = Cell::new(false);
     style.follow(window, move |_, _| {
-        if sheet.exists() {
+        if !worn.get() && sheet.exists() {
             big_gtk_kit::css::install(&import, gtk::STYLE_PROVIDER_PRIORITY_USER);
+            worn.set(true);
         }
     });
 }

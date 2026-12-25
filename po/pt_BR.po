@@ -70,8 +70,8 @@ msgid "Colors and themes"
 msgstr "Cores e temas"
 
 #: crates/bigstyle-gui/src/window.rs
-msgid "Colors, windows, letters and icons go back to how BigStyle comes. The themes you made stay."
-msgstr "Cores, janelas, letras e ícones voltam a ser como o BigStyle vem. Os temas que você criou continuam."
+msgid "Colors, windows and letters go back to how BigStyle comes. Light or dark, the icon set and the themes you made stay."
+msgstr "Cores, janelas e letras voltam a ser como o BigStyle vem. O claro ou escuro, o conjunto de ícones e os temas que você criou continuam."
 
 #: crates/bigstyle-gui/src/window.rs crates/bigstyle-ui/src/icons.rs
 msgid "Icons"

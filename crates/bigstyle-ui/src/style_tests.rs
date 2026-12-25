@@ -312,6 +312,22 @@ fn hyphen_names_stay_names() {
     });
 }
 
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn active_window_reads_bigstyle() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("active");
+        let program = fake.0.join("bigstyle");
+        let style = Style::new(move || Some(program.clone()));
+        let window = gtk::Window::new();
+        style.load_when_active(&window);
+        window.present();
+        assert!(pump_until(|| style.answered()));
+        window.destroy();
+    });
+}
+
 /// Restore puts back only what differs, and offers itself only then.
 #[test]
 #[ignore = "display: needs a GTK display"]

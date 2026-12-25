@@ -12,7 +12,8 @@ use crate::tr;
 
 /// The line that says why BigStyle did not answer or refused a change, hidden
 /// while there is nothing to say. `install` offers to install a missing
-/// BigStyle, where the program can.
+/// BigStyle, where the program can. The window calls [`Style::load_when_active`]
+/// once for all its pages.
 #[must_use]
 pub fn status_group(style: &Style, install: Option<fn()>) -> adw::PreferencesGroup {
     let line = adw::ActionRow::builder()
@@ -39,7 +40,6 @@ pub fn status_group(style: &Style, install: Option<fn()>) -> adw::PreferencesGro
     line.add_suffix(&retry);
     let group = adw::PreferencesGroup::builder().visible(false).build();
     group.add(&line);
-    style.load_when_active(&group);
     style.follow(&get, move |get, style| {
         get.set_visible(install.is_some() && style.missing());
     });

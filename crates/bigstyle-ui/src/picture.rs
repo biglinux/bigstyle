@@ -136,7 +136,6 @@ impl Colors {
 /// How the small window is put together, in the words `bigstyle set` takes.
 #[derive(Clone, Copy)]
 pub(crate) struct Look {
-    pub(crate) finish: &'static str,
     pub(crate) layout: &'static str,
     pub(crate) corners: &'static str,
 }
@@ -144,7 +143,6 @@ pub(crate) struct Look {
 impl Default for Look {
     fn default() -> Self {
         Self {
-            finish: "flat",
             layout: "integrated",
             corners: "soft",
         }
@@ -337,14 +335,14 @@ pub(crate) fn window(
         &rounded(left, low, wide, tall, control),
         &colors.button,
         colors,
-        look.finish,
+        "flat",
     );
     button(
         snapshot,
         &rounded(left + room - wide, low, wide, tall, control),
         &colors.accent,
         colors,
-        look.finish,
+        "flat",
     );
     for dot in 0..3u8 {
         let x = width - 11.0 - f32::from(dot) * 9.0;
