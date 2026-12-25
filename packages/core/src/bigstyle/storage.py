@@ -90,8 +90,8 @@ def atomic_write(
     `durable` syncs the file and its directory: only for records whose write
     order recovery depends on. Everything else is settings, BigStyle's and those
     it edits in shared files: a power cut may bring back the text a write replaced.
-    What a restore writes is the exception: it then removes the only record that
-    could write it again.
+    What a restore or a rollback writes is the exception: it then removes the only
+    record that could write it again.
     """
     target = Path(os.path.realpath(path, strict=os.path.ALLOW_MISSING))
     if path.is_symlink() and not target.exists():

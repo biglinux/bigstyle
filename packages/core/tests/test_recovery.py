@@ -302,6 +302,42 @@ def test_restore_syncs_before_baseline_goes(
     assert checked == [paths.baseline]
 
 
+def test_rollback_syncs_before_baseline_goes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Guards: ordering: a power cut after a failed first apply never finds its files alone."""
+    root = tmp_path / "home"
+    paths, settings = _desktop(root), Settings()
+    found = _tree(root)
+    synced: set[int] = set()
+    real_sync, real_remove = os.fsync, transaction.atomic_remove
+
+    def record_sync(descriptor: int) -> None:
+        synced.add(os.fstat(descriptor).st_ino)
+        real_sync(descriptor)
+
+    def check_at_the_baseline(path: Path, *, durable: bool = False) -> None:
+        if path == paths.baseline:
+            checked.append(path)
+            for file in (root / name for name in SHARED if name in found):
+                assert {file.stat().st_ino, file.parent.stat().st_ino} <= synced, file
+        real_remove(path, durable=durable)
+
+    def refuse(_key: str, _value: str | None) -> None:
+        monkeypatch.setattr(settings, "write", lambda _key, _value: None)
+        raise OSError("no settings")
+
+    checked: list[Path] = []
+    monkeypatch.setattr(os, "fsync", record_sync)
+    monkeypatch.setattr(transaction, "atomic_remove", check_at_the_baseline)
+    monkeypatch.setattr(settings, "write", refuse)
+    with pytest.raises(OSError, match="no settings"):
+        apply(paths, _style_plan(paths, ThemeVariant.DARK, everything=True), settings)
+
+    assert checked == [paths.baseline]
+    assert _tree(root) == found
+
+
 def _cut_in_the_rollback(step: int, paths: UserPaths, settings: Settings) -> bool:
     """Fail a restore as it syncs the baseline's removal, and cut the rollback before its
     write number `step`; whether the rollback had so many."""

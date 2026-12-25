@@ -388,7 +388,10 @@ def _put_back(
     settings: Mapping[str, str | None],
     desktop: DesktopSettings,
 ) -> None:
-    """Write back every file and setting that can be, then raise the first error."""
+    """Write back every file and setting that can be, then raise the first error.
+
+    Synced: the caller then removes the baseline or journal that could write them again.
+    """
     errors: list[Exception] = []
     for path, before in files.items():
         try:
@@ -399,13 +402,17 @@ def _put_back(
         if unchanged:
             continue
         try:
-            (_write_record if path == paths.baseline else _write)(path, before)
+            if path == paths.baseline:
+                _write_record(path, before)
+            else:
+                _write(path, before, durable=True)
         except (OSError, ValueError) as error:
             errors.append(error)
     for key, value in settings.items():
         desktop.write(key, value)
     if errors:
         raise errors[0]
+    _sync_directories(files)
 
 
 def _undo_journal(paths: UserPaths, desktop: DesktopSettings) -> None:
