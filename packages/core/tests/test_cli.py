@@ -4,8 +4,10 @@ import os
 import re
 from io import BytesIO, TextIOWrapper
 from pathlib import Path
+from typing import Any
 
 import pytest
+from bigstyle import cli
 from bigstyle.appearance import FRAME_KEYS, spelled
 from bigstyle.background_effect import announced_blur
 from bigstyle.cli import _KEYS_HELP, main
@@ -817,3 +819,26 @@ def test_reset_reaches_the_exact_default(
     assert _current(capsys)["text_points"] == 10
     worn = json.loads((tmp_path / "state" / "bigstyle" / "profile.json").read_text())
     assert worn["corner_radius"] == 9
+
+
+def test_opt_out_made_meanwhile_holds(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A change that names no Flatpak access grants none another command just declined."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "corners=square"]) == 0
+    real_apply = cli.apply_style
+
+    def after_an_opt_out(*args: Any, **options: Any) -> bool:
+        monkeypatch.setattr(cli, "apply_style", real_apply)
+        assert main(["set", "flatpak=false"]) == 0
+        capsys.readouterr()
+        return real_apply(*args, **options)
+
+    monkeypatch.setattr(cli, "apply_style", after_an_opt_out)
+
+    assert main(["set", "corners=soft"]) == 0
+
+    assert "flatpak=true" not in capsys.readouterr().out
+    assert _current(capsys)["flatpak"] is False
+    assert (tmp_path / "config" / "bigstyle" / "flatpak-declined").is_file()

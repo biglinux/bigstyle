@@ -20,6 +20,9 @@ for the keys BigStyle has a value for. `current` also prints `blur` where the co
 blur switch, and in big-compositor's session its outline and shadows (see the
 tables below).
 
+`flatpak` is what you want, not what is granted yet: it reads `true` before the
+first change, which grants it, until you turn it off.
+
 `status` says whether a BigStyle theme is applied. With `--json` it prints
 `{"state": "..."}`, where the state is one of:
 
