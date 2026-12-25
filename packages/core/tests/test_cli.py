@@ -718,6 +718,64 @@ def test_set_finishes_a_cut_change(
     assert json.loads(capsys.readouterr().out)["state"] == "applied"
 
 
+def test_reset_skips_what_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    monkeypatch.setattr("bigstyle.cli.installed_families", lambda: ("Sample Sans", "Sample Mono"))
+    changes = ["theme=Nord", "corners=square", "text_points=14", "font=Sample Sans", "accent=red"]
+    assert main(["set", "flatpak=false", *changes]) == 0
+    overrides = tmp_path / "data" / "flatpak" / "overrides" / "global"
+    overrides.parent.mkdir(parents=True, exist_ok=True)
+    refused = "".join(f"!{path};" for path in sorted(MANAGED_PATHS))
+    overrides.write_text(f"[Context]\nfilesystems={refused}\n")
+    capsys.readouterr()
+
+    assert main(["reset"]) == 0
+
+    said = capsys.readouterr().err
+    assert "warning: flatpak stays as it is: " in said
+    assert "warning: font stays as it is: " in said
+    current = _current(capsys)
+    assert (current["theme"], current["corners"], current["accent"]) == (
+        "Big Escuro",
+        "round",
+        "theme",
+    )
+    assert (current["text_points"], current["font"]) == (10, "Sample Sans")
+
+
+@pytest.mark.parametrize(
+    ("text", "monospace", "expected"),
+    [(24, 10, 10), (14, 14, 10), (14, 12, 10), (12, 14, 12), (8, 8, 10), (14, 8, 8)],
+)
+def test_reset_text_keeps_the_terminal_legible(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    text: int,
+    monospace: int,
+    expected: int,
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", f"text_points={text}", f"monospace_points={monospace}"]) == 0
+
+    assert main(["reset", "text_points"]) == 0
+
+    current = _current(capsys)
+    assert (current["text_points"], current["monospace_points"]) == (10, expected)
+
+
+def test_reset_refuses_keys_without_defaults(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+
+    assert main(["reset", "corners", "icons"]) == 2
+
+    assert "'icons' has no default" in capsys.readouterr().err
+
+
 def test_set_says_it_grants_flatpak(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

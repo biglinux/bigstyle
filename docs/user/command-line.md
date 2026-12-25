@@ -108,6 +108,21 @@ default. Elsewhere `set` refuses them.
 While the compositor's "Reduce visual effects" is on, it draws no shadow and
 no glow whatever these say.
 
+## Back to the defaults
+
+```sh
+bigstyle reset
+bigstyle reset corners text_points
+```
+
+`reset` puts back what a new desktop starts with: the keys named, or, without
+one, the default theme of the scheme in use and every key
+`current --defaults` prints but the compositor's own (its blur, the outline's
+line and glow, and the shadows). The icon set and your themes stay. What cannot go back,
+such as a font that is not installed or Flatpak access your permissions refuse,
+stays as it is, and a warning says why. A text size that goes back takes the
+terminal font toward its own default, never past it.
+
 ## Undo a `set`
 
 A key already at its value changes nothing, so setting back the values

@@ -5,7 +5,7 @@ functions, so a choice made in one is the choice the other shows.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, fields, replace
 
 from bigstyle.color_math import normalize_hex
@@ -771,3 +771,35 @@ def with_values(appearance: Appearance, values: Mapping[str, str], offered: Offe
         else:
             appearance = _with_type(appearance, key, value)
     return appearance
+
+
+def with_defaults(
+    appearance: Appearance, keys: Collection[str], offered: Offered
+) -> tuple[Appearance, dict[str, str]]:
+    """Return `appearance` with `keys` as a new desktop has them, and why each one left stays.
+
+    The theme is the default one of the scheme in use. The monospace size follows
+    the interface's toward its own default, never past it.
+    """
+    defaults = {"theme": AppearanceProfile.defaults(appearance.profile.variant).name}
+    defaults |= {key: spelled(value) for key, value in default_values().items()}
+    unknown = sorted(set(keys) - set(defaults))
+    if unknown:
+        raise ValueError(f"{unknown[0]!r} has no default; keys are {', '.join(defaults)}")
+    stock = Typography.defaults()
+    kept: dict[str, str] = {}
+    for key in (key for key in KEYS if key in keys):
+        typography = appearance.typography
+        try:
+            appearance = with_values(appearance, {key: defaults[key]}, offered)
+        except ValueError as error:
+            kept[key] = str(error)
+        if key in ("text_size", "text_points"):
+            size = typography.monospace.size
+            moved = appearance.typography.interface.size - typography.interface.size
+            size += sorted((0.0, moved, stock.monospace.size - size))[1]
+            face = FontFace(typography.monospace.family, round(size, 1))
+            appearance = replace(
+                appearance, typography=appearance.typography.with_face(FontRole.MONOSPACE, face)
+            )
+    return appearance, kept
