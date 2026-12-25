@@ -167,14 +167,17 @@ intensity and with your accent, and the sixteen `terminal` colors a terminal
 wearing it shows.
 
 `show-theme` prints the document of the theme in use, or of the one named, as
-`apply --profile` and `save-theme` read it. The name `-` reads a document from
-standard input. `--accent` gives it another accent, moved as far as it must to
-stay readable on the theme's colors.
+`apply --profile` and `save-theme` read it. `--profile FILE` prints a document
+of yours instead of a named theme; `--profile -` reads it from standard input.
+`--accent` gives it another accent, moved as far as it must to stay readable on
+the theme's colors. Write a name that starts with a hyphen after `--`, as in
+`bigstyle show-theme -- -mine`.
 
 `save-theme` keeps a document as a theme of yours, without wearing it, and
 prints one JSON object: the `name` it got, numbered when another theme has it,
 and its `scheme` id. `--replace` writes it over a theme of yours; the programs
-that wear that theme follow it. A document of `-` is read from standard input.
+that wear that theme follow it; a name that starts with a hyphen goes with an
+equals sign, as in `--replace=-mine`. A document of `-` is read from standard input.
 
 `icon-sets` lists the icon sets `set icons=` takes; with `--json`, each with the
 `label` it calls itself.

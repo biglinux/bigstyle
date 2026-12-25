@@ -12,14 +12,22 @@ jobs:
     name: Tests, lint, types and rendered contracts
     runs-on: ubuntu-latest
     # A digest, so a run reads the image it was reviewed with; pacman -Syu updates it.
-    container: archlinux:latest@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899
+    # The window reads a font file inside bubblewrap, whose namespaces and /proc the
+    # container's default confinement refuses.
+    container:
+      image: archlinux:latest@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899
+      options: >-
+        --cap-add SYS_ADMIN
+        --security-opt seccomp=unconfined
+        --security-opt apparmor=unconfined
+        --security-opt systempaths=unconfined
     steps:
       - name: Install the toolkit the generators target
         run: |
           pacman -Syu --noconfirm --needed \
             git python python-gobject python-pygobject-stubs python-cairo python-pytest python-pillow \
             rust gtk3 gtk4 libadwaita ruff mypy mutter dbus \
-            base-devel pkgconf wayland wayland-protocols
+            base-devel pkgconf wayland wayland-protocols bubblewrap fontconfig
 
       - name: Record the toolkit baseline
         run: pacman -Q gtk3 gtk4 libadwaita python

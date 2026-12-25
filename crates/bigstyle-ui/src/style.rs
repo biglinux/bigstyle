@@ -64,12 +64,31 @@ struct Inner {
     /// What the themes' worn colors were listed with; `None` until a page
     /// shows themes.
     themes_for: RefCell<Option<String>>,
+    themes_asked: Latest,
     themes_wanted: Cell<bool>,
     queued: RefCell<Values>,
     busy: Cell<bool>,
     reading: Cell<bool>,
     said: RefCell<Said>,
     follows: RefCell<Vec<Follow>>,
+}
+
+/// Tells the answer to the last question from one overtaken on its way: calls
+/// run side by side and can end in another order.
+#[derive(Default)]
+pub(crate) struct Latest(Cell<u64>);
+
+impl Latest {
+    /// Number a question as the last one asked.
+    pub(crate) fn ask(&self) -> u64 {
+        self.0.update(|asked| asked + 1);
+        self.0.get()
+    }
+
+    /// Whether nothing was asked after `question`.
+    pub(crate) fn is(&self, question: u64) -> bool {
+        self.0.get() == question
+    }
 }
 
 /// A window and the handler watching it.
@@ -89,6 +108,7 @@ impl Style {
             defaults: RefCell::default(),
             themes: RefCell::new(Rc::new([])),
             themes_for: RefCell::default(),
+            themes_asked: Latest::default(),
             themes_wanted: Cell::new(false),
             queued: RefCell::default(),
             busy: Cell::new(false),
@@ -430,6 +450,7 @@ impl Style {
             return;
         };
         self.0.themes_for.replace(Some(listed_for));
+        let question = self.0.themes_asked.ask();
         let style = self.downgrade();
         spawn_blocking_result(
             move || themes(&run(&program, &["themes", "--json"], None)?),
@@ -437,12 +458,19 @@ impl Style {
                 let Some(style) = style.upgrade() else {
                     return;
                 };
+                if !style.0.themes_asked.is(question) {
+                    return;
+                }
                 match listed {
                     Ok(listed) => {
                         style.0.themes.replace(listed.into());
                         style.follow_all();
                     }
-                    Err(error) => log::warn!("BigStyle did not list the themes: {error}"),
+                    Err(error) => {
+                        log::warn!("BigStyle did not list the themes: {error}");
+                        // The next read lists them again.
+                        style.0.themes_for.replace(None);
+                    }
                 }
             },
         );

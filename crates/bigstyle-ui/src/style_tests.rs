@@ -28,7 +28,8 @@ const THEMES: &str = r##"[
 {"name": "Mine", "mode": "light", "builtin": false, "sibling": null, "scheme": "user-mine",
  "colors": {}, "worn": {"window_bg_color": "#eeeeee"}, "terminal": []}]"##;
 
-/// A folder with the stand-in, removed with it.
+/// A folder with the stand-in, removed with it. The theme list in `held` is
+/// printed once, late, before any other.
 struct Fake(PathBuf);
 
 impl Fake {
@@ -43,9 +44,11 @@ impl Fake {
         let at = fake.0.display();
         let script = format!(
             "#!/bin/sh\ncase \"$1 $2\" in\n'current --defaults') cat '{at}/defaults' ;;\n\
-             current*) cat '{at}/current' ;;\nthemes*) cat '{at}/themes' ;;\n\
+             current*) cat '{at}/current' ;;\nthemes*) if mv '{at}/held' '{at}/taken' 2>/dev/null; then sleep 0.5\n\
+             cat '{at}/taken'; else cat '{at}/themes'; fi ;;\n\
              *) printf '%s\\n' \"$*\" >>'{at}/asked'\n\
-             [ ! -e '{at}/refusal' ] || {{ cat '{at}/refusal' >&2; exit 2; }} ;;\nesac\n"
+             [ ! -e '{at}/refusal' ] || {{ cat '{at}/refusal' >&2; exit 2; }}\n\
+             [ ! -e \"{at}/$1\" ] || cat \"{at}/$1\" ;;\nesac\n"
         );
         let program = fake.0.join("bigstyle");
         fs::write(&program, script).expect("the stand-in");
@@ -184,6 +187,144 @@ fn waiting_changes_go_together() {
             fake.asked(),
             ["set corners=soft", "set style=soft text_points=14"]
         );
+    });
+}
+
+/// Another program can raise the window and a bar at once: the slider follows
+/// without asking BigStyle for its old limit.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn bars_rise_with_the_window() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("rise");
+        let style = fake.style();
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        for group in crate::finish::page(&style, true) {
+            page.append(&group);
+        }
+        let raised = CURRENT
+            .replace(
+                r#""transparency_window": 0"#,
+                r#""transparency_window": 20"#,
+            )
+            .replace(
+                r#""transparency_sidebar": 0"#,
+                r#""transparency_sidebar": 15"#,
+            );
+        fake.answer("current", &raised);
+        style.load();
+        assert!(pump_until(|| has_text(page.upcast_ref(), "20%")));
+        assert!(has_text(page.upcast_ref(), "15%"), "the sidebar stayed");
+        assert!(fake.asked().is_empty(), "{:?}", fake.asked());
+    });
+}
+
+/// Themes that could not be listed in a new accent are listed at the next read.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn failed_theme_list_asked_again() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("retry");
+        let style = fake.style();
+        assert!(pump_until(|| style.themes().len() == 3));
+        fake.answer("held", "[");
+        fake.answer("themes", &THEMES.replace("#2e3440", "#101010"));
+        fake.answer("current", &CURRENT.replace("#8cc4d4", "#ff0000"));
+        style.load();
+        assert!(pump_until(|| fake.0.join("taken").exists()));
+        assert!(pump_until(|| {
+            style.load();
+            style.themes()[1].worn["window_bg_color"] == "#101010"
+        }));
+    });
+}
+
+/// The answer to the last question stands when an older one comes after it.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn late_theme_list_is_dropped() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("late");
+        fake.answer("held", "[]");
+        let style = fake.style();
+        assert!(style.themes().is_empty());
+        assert!(pump_until(|| fake.0.join("taken").exists()));
+        style.themes_changed();
+        assert!(pump_until(|| style.themes().len() == 3));
+        let late = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        assert!(pump_until(|| std::time::Instant::now() > late));
+        assert_eq!(style.themes().len(), 3);
+    });
+}
+
+/// The icon page fills itself once BigStyle answers after a failure.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn failed_icon_list_asked_again() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("icons");
+        fake.answer("refusal", "bigstyle: error: busy\n");
+        fake.answer("icon-sets", r#"[{"name": "breeze", "label": "Breeze"}]"#);
+        let style = fake.style();
+        let window = gtk::Window::new();
+        window.set_child(crate::icons::page(&style).first());
+        window.present();
+        assert!(pump_until(|| fake.asked().len() == 1));
+        fs::remove_file(fake.0.join("refusal")).expect("the refusal");
+        assert!(pump_until(|| {
+            style.load();
+            radio(window.upcast_ref(), "Breeze").is_some()
+        }));
+        assert_eq!(fake.asked(), ["icon-sets --json"; 2]);
+        window.destroy();
+    });
+}
+
+/// A theme named like an option is still a name.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn hyphen_names_stay_names() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("hyphen");
+        let style = fake.style();
+        let theme = Theme {
+            name: "-mine".to_owned(),
+            ..themes(THEMES).expect("the documented shape").remove(2)
+        };
+        crate::editor::edit(
+            gtk::Label::new(None).upcast_ref(),
+            &style,
+            &theme,
+            |_, _| {},
+        );
+        assert!(pump_until(|| fake.asked().len() == 1));
+        crate::editor::save(&style, "{}".to_owned(), Some("-mine"), |_| {});
+        assert!(pump_until(|| fake.asked().len() == 2));
+        assert_eq!(
+            fake.asked(),
+            ["show-theme -- -mine", "save-theme - --replace=-mine"]
+        );
+    });
+}
+
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn active_window_reads_bigstyle() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("active");
+        let program = fake.0.join("bigstyle");
+        let style = Style::new(move || Some(program.clone()));
+        let window = gtk::Window::new();
+        style.load_when_active(&window);
+        window.present();
+        assert!(pump_until(|| style.answered()));
+        window.destroy();
     });
 }
 

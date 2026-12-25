@@ -597,6 +597,36 @@ def test_saved_theme_is_listed_and_renamed(
     assert wearing["apps"] == {"bigterminal": "user-mine"}
 
 
+@pytest.mark.parametrize("name", ["-mine", "-"])
+def test_theme_named_like_an_option(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    capsys.readouterr()
+    assert main(["show-theme", "Nord"]) == 0
+    document = {**json.loads(capsys.readouterr().out), "name": name}
+
+    def given(document: dict[str, object]) -> None:
+        stdin = TextIOWrapper(BytesIO(json.dumps(document).encode()))
+        monkeypatch.setattr("sys.stdin", stdin)
+
+    given(document)
+    assert main(["save-theme", "-"]) == 0
+    capsys.readouterr()
+
+    assert main(["show-theme", "--", name]) == 0
+    assert json.loads(capsys.readouterr().out)["name"] == name
+    given(document)
+    assert main(["show-theme", "--profile", "-", "--accent", "#8a2be2"]) == 0
+    accented = json.loads(capsys.readouterr().out)
+    assert accented["name"] == name
+    assert accented["colors"]["accent_bg_color"] != document["colors"]["accent_bg_color"]
+    given({**document, "name": "Mine"})
+    assert main(["save-theme", "-", f"--replace={name}"]) == 0
+    assert json.loads(capsys.readouterr().out)["name"] == "Mine"
+    assert name not in _themes(capsys)
+
+
 @pytest.mark.parametrize(
     ("document", "message"),
     [

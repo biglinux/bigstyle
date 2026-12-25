@@ -181,7 +181,6 @@ fn shape_group(style: &Style) -> adw::PreferencesGroup {
             Look {
                 layout,
                 corners: "round",
-                ..Look::default()
             },
         ),
     })
@@ -362,13 +361,19 @@ fn transparency_row(
         {
             switch.set_active(true);
         }
-        scale.set_value(value);
         // The bars lie on the window: they can be no more transparent than it.
-        if on_bar
-            && let Some(window) = style
-                .value("transparency_window")
-                .and_then(|value| value.parse().ok())
+        let window = style
+            .value("transparency_window")
+            .filter(|_| on_bar)
+            .and_then(|value| value.parse::<f64>().ok());
+        // GTK clamps the value to the fill level: a higher one goes first.
+        if let Some(window) = window
+            && window > scale.fill_level()
         {
+            scale.set_fill_level(window);
+        }
+        scale.set_value(value);
+        if let Some(window) = window {
             scale.set_show_fill_level(true);
             scale.set_restrict_to_fill_level(true);
             scale.set_fill_level(window);

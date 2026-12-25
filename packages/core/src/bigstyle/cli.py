@@ -183,7 +183,9 @@ def _parser() -> argparse.ArgumentParser:
     )
 
     show_theme = commands.add_parser("show-theme", help="print a theme's document")
-    show_theme.add_argument("name", nargs="?", help="a theme's name; omit for the one in use")
+    shown = show_theme.add_mutually_exclusive_group()
+    shown.add_argument("name", nargs="?", help="a theme's name; omit for the one in use")
+    shown.add_argument("--profile", type=Path, help="a document instead; - reads standard input")
     show_theme.add_argument("--accent", metavar="COLOR", help="give it this accent, as #rrggbb")
 
     save = commands.add_parser(
@@ -463,9 +465,11 @@ def _print_themes(paths: UserPaths, *, as_json: bool) -> None:
     print(json.dumps(listed))
 
 
-def _show_theme(paths: UserPaths, name: str | None, accent: str | None) -> None:
-    if name == "-":
-        profile = _profile_from_input()
+def _show_theme(
+    paths: UserPaths, name: str | None, document: Path | None, accent: str | None
+) -> None:
+    if document is not None:
+        profile = _read_document(document)
     else:
         appearance, user_profiles, problems = _current(paths)
         if name is None:
@@ -485,14 +489,15 @@ def _show_theme(paths: UserPaths, name: str | None, accent: str | None) -> None:
     sys.stdout.write(encode_profile(profile).decode())
 
 
-def _profile_from_input() -> AppearanceProfile:
-    """Return the theme document on standard input."""
-    return parse_profile(Path("-"), sys.stdin.buffer.read(MAX_PROFILE_BYTES + 1))
+def _read_document(path: Path) -> AppearanceProfile:
+    """Return the theme document in `path`, or on standard input for `-`."""
+    if path == Path("-"):
+        return parse_profile(path, sys.stdin.buffer.read(MAX_PROFILE_BYTES + 1))
+    return load_profile(path)
 
 
 def _save_theme(paths: UserPaths, document: Path, replaced: str | None) -> None:
-    profile = _profile_from_input() if document == Path("-") else load_profile(document)
-    saved = save_theme(paths, replaced, profile)
+    saved = save_theme(paths, replaced, _read_document(document))
     print(json.dumps({"name": saved.name, "scheme": saved.scheme}))
     if saved.unpublished is not None:
         print(
@@ -554,7 +559,7 @@ def run(arguments: argparse.Namespace, paths: UserPaths) -> None:
     elif command == "themes":
         _print_themes(paths, as_json=arguments.json)
     elif command == "show-theme":
-        _show_theme(paths, arguments.name, arguments.accent)
+        _show_theme(paths, arguments.name, arguments.profile, arguments.accent)
     elif command == "save-theme":
         _save_theme(paths, arguments.profile, arguments.replace)
     elif command == "icon-sets":

@@ -16,7 +16,7 @@ use crate::colors::{hex, report};
 use crate::command::Failure;
 use crate::picture::{Colors, Look, Picture, window};
 use crate::rows::control_row;
-use crate::style::{Style, Theme};
+use crate::style::{Latest, Style, Theme};
 use crate::tr;
 
 /// A theme BigStyle saved.
@@ -142,7 +142,8 @@ fn open(
 ) {
     let (parent, style_then, theme) = (parent.downgrade(), style.clone(), theme.clone());
     style.call(
-        vec!["show-theme".to_owned(), theme.name.clone()],
+        // A name can start with a hyphen.
+        vec!["show-theme".to_owned(), "--".to_owned(), theme.name.clone()],
         None,
         move |printed| {
             let Some(parent) = parent.upgrade() else {
@@ -182,7 +183,7 @@ pub(crate) fn save(
 ) {
     let mut args = vec!["save-theme".to_owned(), "-".to_owned()];
     if let Some(name) = replaced {
-        args.extend(["--replace".to_owned(), name.to_owned()]);
+        args.push(format!("--replace={name}"));
     }
     let listed = style.clone();
     style.call(args, Some(document), move |answer| {
@@ -216,6 +217,7 @@ struct Editor {
     terminal_buttons: Vec<gtk::ColorDialogButton>,
     /// Set while an accent moves its roles, which would each redraw the map.
     settling: Cell<bool>,
+    accent_asked: Latest,
 }
 
 impl Editor {
@@ -363,6 +365,7 @@ fn present(
         colors,
         terminal_buttons,
         settling: Cell::new(false),
+        accent_asked: Latest::default(),
     });
     let keep = gtk::Button::builder()
         .label(action)
@@ -438,12 +441,23 @@ fn follow_accent(
             return;
         };
         let (editor, map) = (Rc::downgrade(&now), map.clone());
-        let args = ["show-theme", "-", "--accent", &hex(&accent.rgba())].map(str::to_owned);
+        let args = [
+            "show-theme",
+            "--profile",
+            "-",
+            "--accent",
+            &hex(&accent.rgba()),
+        ]
+        .map(str::to_owned);
+        let question = now.accent_asked.ask();
         let document = Value::Object(now.edited()).to_string();
         style.call(args.to_vec(), Some(document), move |answer| {
             let (Some(editor), Some(map)) = (editor.upgrade(), map.upgrade()) else {
                 return;
             };
+            if !editor.accent_asked.is(question) {
+                return;
+            }
             let accented = match answer {
                 Ok(printed) => serde_json::from_str::<Value>(&printed).unwrap_or_default(),
                 Err(error) => {
