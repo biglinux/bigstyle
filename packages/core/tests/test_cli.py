@@ -787,3 +787,33 @@ def test_set_says_it_grants_flatpak(
     assert capsys.readouterr().out == "corners=square flatpak=true\n"
     assert main(["set", "corners=soft"]) == 0
     assert capsys.readouterr().out == "corners=soft\n"
+
+
+def test_transparency_reaches_every_part(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "transparency_window=20"]) == 0
+
+    assert main(["set", "transparency=20"]) == 0
+
+    current = _current(capsys)
+    parts = ("window", "headerbar", "sidebar", "menus")
+    assert [current[f"transparency_{part}"] for part in parts] == [20] * 4
+
+
+def test_reset_reaches_the_exact_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Neither value is a named step, though `current` reads both as the default's."""
+    _set_xdg_environment(monkeypatch, tmp_path)
+    profile = AppearanceProfile.defaults(ThemeVariant.DARK).with_changes(corner_radius=10)
+    save_profile(tmp_path / "theme.json", profile)
+    assert main(["apply", "--profile", str(tmp_path / "theme.json")]) == 0
+    assert main(["set", "text_points=10.5"]) == 0
+
+    assert main(["reset", "text_size", "corners"]) == 0
+
+    assert _current(capsys)["text_points"] == 10
+    worn = json.loads((tmp_path / "state" / "bigstyle" / "profile.json").read_text())
+    assert worn["corner_radius"] == 9

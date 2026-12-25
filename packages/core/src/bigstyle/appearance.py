@@ -721,6 +721,12 @@ def with_values(appearance: Appearance, values: Mapping[str, str], offered: Offe
             elif values[key] != current:
                 raise ValueError(f"no theme is named {values[key]!r}")
             continue
+        if key == "transparency":
+            # It reads as the most transparent part, which the others need not match.
+            appearance = _with_transparency(
+                appearance, key, _whole(key, values[key], 0, MAX_TRANSPARENCY)
+            )
+            continue
         if values[key] == spelled(current):
             continue
         value = _parsed(key, values[key], offered)
@@ -790,8 +796,15 @@ def with_defaults(
     kept: dict[str, str] = {}
     for key in (key for key in KEYS if key in keys):
         typography = appearance.typography
+        # Corners and the text size read as the nearest step: the value itself is put back.
+        if key == "corners":
+            radius = AppearanceProfile.defaults(appearance.profile.variant).corner_radius
+            profile = appearance.profile.with_changes(corner_radius=radius)
+            appearance = replace(appearance, profile=profile)
+            continue
+        exact = "text_points" if key == "text_size" else key
         try:
-            appearance = with_values(appearance, {key: defaults[key]}, offered)
+            appearance = with_values(appearance, {exact: defaults[exact]}, offered)
         except ValueError as error:
             kept[key] = str(error)
         if key in ("text_size", "text_points"):
