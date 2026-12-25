@@ -1,4 +1,4 @@
-"""One locked, journaled change to the files BigStyle writes, and its undo.
+"""One locked change to the files BigStyle writes, and its undo.
 
 A change touches three kinds of file:
 
@@ -9,9 +9,10 @@ A change touches three kinds of file:
   (its fontconfig rules, its GTK 4 import, its Flatpak grants).
 
 The baseline remembers what each owned file and each shared key held before
-BigStyle first touched it, so a restore puts back exactly that. The journal
-holds the bytes of every file one apply is about to change, so a crash in the
-middle is undone on the next run.
+BigStyle first touched it, so a restore puts back exactly that. An apply writes
+it before the first file and a restore removes it after the last one, so a
+change a crash cut short is a change like any other: the next apply writes over
+it, and the next restore takes it out.
 """
 
 import base64
@@ -34,6 +35,7 @@ from bigstyle.storage import (
     load_json_object,
     read_regular_file,
     read_text,
+    sync_directory,
 )
 
 RECORD_VERSION = 2
@@ -83,7 +85,13 @@ class UserPaths:
 
     @property
     def journal(self) -> Path:
+        """The undo record an earlier version's apply left when a crash cut it short."""
         return self.state / "journal.json"
+
+    @property
+    def unfinished(self) -> Path:
+        """Exists while an apply or a restore writes, so one cut short leaves it."""
+        return self.state / "unfinished"
 
     @property
     def baseline(self) -> Path:
@@ -282,16 +290,12 @@ def _record_bytes(path: Path, record: Mapping[str, Any]) -> bytes:
 
 
 def _write_record(path: Path, content: bytes | None) -> None:
-    """Write or remove a record, synced: recovery depends on the order records change in."""
+    """Write or remove a record, synced: the baseline reaches the disk before the
+    files it can restore change."""
     if content is None:
         atomic_remove(path, durable=True)
     else:
         atomic_write(path, content, mode=0o600, durable=True)
-
-
-def _save_record(path: Path, record: Mapping[str, Any]) -> None:
-    """Write a record `_load_record` reads back, or refuse before changing anything."""
-    _write_record(path, _record_bytes(path, record))
 
 
 def _load_record(path: Path) -> dict[str, Any]:
@@ -310,96 +314,131 @@ def _load_record(path: Path) -> dict[str, Any]:
     return record
 
 
-def _write(path: Path, content: bytes | None) -> None:
+def _write(path: Path, content: bytes | None, *, durable: bool = False) -> None:
+    """Write or remove a file; `durable` leaves a removal to `_sync_directories`."""
     if content is None:
         atomic_remove(path)
     else:
-        atomic_write(path, content)
+        atomic_write(path, content, durable=durable)
+
+
+def _sync_directories(files: Iterable[Path]) -> None:
+    """Sync each directory that holds, or held, one of `files`, once: an icon overlay
+    has hundreds of files in a few directories."""
+    for directory in dict.fromkeys(Path(os.path.realpath(path)).parent for path in files):
+        if directory.is_dir():
+            sync_directory(directory)
 
 
 def _publish(
     paths: UserPaths,
-    roots: list[str],
     contents: Mapping[Path, bytes | None],
     settings: Mapping[str, str | None],
     desktop: DesktopSettings,
     baseline: Mapping[str, Any] | None,
 ) -> None:
-    """Write `contents`, `settings` and `baseline` under a journal that can undo all three.
+    """Write `contents`, `settings` and `baseline`; a failure puts all three back.
 
-    The journal names its files under `roots`, the roots of the record they
-    come from. A `baseline` of None removes the one on disk.
+    The baseline is written before anything it can restore changes, and removed,
+    for a `baseline` of None, once everything restored is on the disk.
     """
+    restoring = baseline is None
     record = None if baseline is None else _record_bytes(paths.baseline, baseline)
     previous_record = read_regular_file(paths.baseline, MAX_RECORD_BYTES)
-    changed = {path: content for path, content in contents.items() if _read(path) != content}
+    held = {path: _read(path) for path in contents}
+    changed = [path for path, content in contents.items() if held[path] != content]
     previous_settings = {key: desktop.read(key) for key in settings}
-    changed_settings = {
-        key: value for key, value in settings.items() if previous_settings[key] != value
-    }
-    if not changed and not changed_settings and record == previous_record:
-        return
-    before = {str(path): _encode_bytes(_read(path)) for path in changed}
-    if record != previous_record:
-        before[str(paths.baseline)] = _encode_bytes(previous_record)
-    _save_record(
-        paths.journal,
-        {
-            "roots": [*roots, str(paths.state_home)],
-            "files": before,
-            "settings": {key: previous_settings[key] for key in changed_settings},
-        },
-    )
-    try:
-        for path, content in changed.items():
-            _write(path, content)
-        for key, value in changed_settings.items():
-            desktop.write(key, value)
-        if record != previous_record:
-            _write_record(paths.baseline, record)
-    except BaseException:
-        _recover(paths, desktop)
-        raise
-    atomic_remove(paths.journal, durable=True)
+    changed_settings = [key for key, value in settings.items() if previous_settings[key] != value]
+    if changed or changed_settings or record != previous_record:
+        was_unfinished = paths.unfinished.exists()
+        try:
+            if not was_unfinished:
+                atomic_write(paths.unfinished, b"")
+            if record is not None and record != previous_record:
+                _write_record(paths.baseline, record)
+            for path in changed:
+                _write(path, contents[path], durable=restoring)
+            for key in changed_settings:
+                desktop.write(key, settings[key])
+            if restoring:
+                # All of them: a restore cut short synced no removal it made.
+                _sync_directories(contents)
+                _write_record(paths.baseline, None)
+        except BaseException:
+            # The baseline is there whenever a file is not as restore leaves it.
+            if restoring:
+                _put_back(paths, {paths.baseline: previous_record}, {}, desktop)
+            _put_back(
+                paths,
+                {path: held[path] for path in changed},
+                {key: previous_settings[key] for key in changed_settings},
+                desktop,
+            )
+            if not restoring:
+                _put_back(paths, {paths.baseline: previous_record}, {}, desktop)
+            if not was_unfinished:
+                atomic_remove(paths.unfinished)
+            raise
+    atomic_remove(paths.unfinished)
 
 
-def _recover(paths: UserPaths, desktop: DesktopSettings) -> bool:
-    """Undo the apply the journal describes; the journal stays until every part is undone."""
-    try:
-        journal = _load_record(paths.journal)
-    except FileNotFoundError:
-        return False
-    if journal["settings"] and not desktop.available:
-        raise RuntimeError(_NEEDS_SESSION)
+def _put_back(
+    paths: UserPaths,
+    files: Mapping[Path, bytes | None],
+    settings: Mapping[str, str | None],
+    desktop: DesktopSettings,
+) -> None:
+    """Write back every file and setting that can be, then raise the first error.
+
+    Synced: the caller then removes the baseline or journal that could write them again.
+    """
     errors: list[Exception] = []
-    for name, content in journal["files"].items():
-        path, before = Path(name), _decode_bytes(content)
+    for path, before in files.items():
         try:
             unchanged = _read(path) == before
         except OSError, ValueError:
             unchanged = False
-        # A file the apply never got to, one it could not write among them.
+        # A file the change never got to, one it could not write among them.
         if unchanged:
             continue
         try:
-            (_write_record if path == paths.baseline else _write)(path, before)
+            if path == paths.baseline:
+                _write_record(path, before)
+            else:
+                _write(path, before, durable=True)
         except (OSError, ValueError) as error:
             errors.append(error)
-    for key, value in journal["settings"].items():
+    for key, value in settings.items():
         desktop.write(key, value)
     if errors:
         raise errors[0]
+    _sync_directories(files)
+
+
+def _undo_journal(paths: UserPaths, desktop: DesktopSettings) -> None:
+    """Undo the apply an earlier version's journal describes, which wrote its baseline last.
+
+    The journal stays until every part is undone. No version that writes the
+    baseline first writes a journal.
+    """
+    try:
+        journal = _load_record(paths.journal)
+    except FileNotFoundError:
+        return
+    if journal["settings"] and not desktop.available:
+        raise RuntimeError(_NEEDS_SESSION)
+    files = {Path(name): _decode_bytes(content) for name, content in journal["files"].items()}
+    _put_back(paths, files, journal["settings"], desktop)
     atomic_remove(paths.journal, durable=True)
-    return True
 
 
 def status(paths: UserPaths) -> ApplyState:
     """Report whether BigStyle is applied, without changing anything."""
     if paths.journal.exists():
         return ApplyState.RECOVERY_NEEDED
-    if paths.baseline.exists():
-        return ApplyState.APPLIED
-    return ApplyState.NOT_APPLIED
+    if not paths.baseline.exists():
+        return ApplyState.NOT_APPLIED
+    return ApplyState.RECOVERY_NEEDED if paths.unfinished.exists() else ApplyState.APPLIED
 
 
 def _edited(path: Path, changes: Changes) -> str:
@@ -439,44 +478,6 @@ def pending_changes(
     return files, settings
 
 
-def _check_restore_journal(
-    paths: UserPaths,
-    baseline: Mapping[str, Any],
-    contents: Mapping[Path, bytes | None],
-    settings: Mapping[str, str | None],
-) -> None:
-    """Refuse an apply whose files restore could not journal, so restore never refuses for good.
-
-    Restore's journal holds the bytes of every file it changes, as this apply
-    leaves them, and the baseline it removes.
-    """
-    files: dict[str, str | None] = {str(paths.baseline): _encode_bytes(_encoded(baseline))}
-    unreadable = 0
-    for name in dict.fromkeys([*baseline["files"], *baseline["keys"], *baseline["edits"]]):
-        path = Path(name)
-        if path in contents:
-            files[name] = _encode_bytes(contents[path])
-            continue
-        try:
-            files[name] = _encode_bytes(_read(path))
-        except OSError, ValueError:
-            # A file this apply leaves alone may be readable again by restore:
-            # count it at the most restore would journal of it.
-            files[name] = ""
-            unreadable += 1
-    journal = {
-        "roots": [*baseline["roots"], str(paths.state_home)],
-        "files": files,
-        "settings": {**baseline["settings"], **settings},
-    }
-    largest_entry = 4 * ((MAX_CONFIG_BYTES + 2) // 3)  # base64 of the largest file
-    if len(_encoded(journal)) + unreadable * largest_entry > MAX_RECORD_BYTES:
-        raise ValueError(
-            f"the files BigStyle changes would pass the {MAX_RECORD_BYTES} bytes "
-            "restore can journal"
-        )
-
-
 def _remember_files(
     baseline: dict[str, Any], plan: Plan, contents: Mapping[Path, bytes | None]
 ) -> None:
@@ -486,7 +487,8 @@ def _remember_files(
     # A file absent before BigStyle, absent now and not written by this apply
     # has nothing to restore. Forgetting it keeps the baseline from holding
     # every accent overlay any apply wrote; one this apply removes is
-    # forgotten by the next, so a rollback of this one still restores it.
+    # forgotten by the next, so a restore after a cut before the removal still
+    # takes it out.
     for name in [name for name, original in baseline["files"].items() if original is None]:
         path = Path(name)
         if contents.get(path) is not None:
@@ -546,7 +548,7 @@ def _remember_edits(baseline: dict[str, Any], plan: Plan) -> None:
 def apply(paths: UserPaths, plan: Plan, desktop: DesktopSettings) -> None:
     """Publish `plan`, remembering what it replaced the first time it did."""
     with writer_lock(paths.lock):
-        _recover(paths, desktop)
+        _undo_journal(paths, desktop)
         try:
             baseline = _load_record(paths.baseline)
         except FileNotFoundError:
@@ -575,8 +577,7 @@ def apply(paths: UserPaths, plan: Plan, desktop: DesktopSettings) -> None:
         baseline["roots"] = [
             root for root in roots if any(_lies_under(name, [root]) for name in named)
         ]
-        _check_restore_journal(paths, baseline, contents, plan.settings)
-        _publish(paths, baseline["roots"], contents, dict(plan.settings), desktop, baseline)
+        _publish(paths, contents, plan.settings, desktop, baseline)
 
 
 def reapply_edits(paths: UserPaths, edits: Mapping[Path, Edit]) -> None:
@@ -585,7 +586,7 @@ def reapply_edits(paths: UserPaths, edits: Mapping[Path, Edit]) -> None:
     The baseline already names each of those files, so a restore takes the
     new text back out as it took the old. A file it does not name is left
     alone, and so is the text the baseline kept of what apply displaced.
-    Nothing is edited while an interrupted apply waits for recovery.
+    Nothing is edited while an earlier version's journal waits to be undone.
     """
     if paths.journal.exists():
         return
@@ -622,7 +623,7 @@ def restore(
     under the same lock once the baseline is restored, or when there is none.
     """
     with writer_lock(paths.lock):
-        _recover(paths, desktop)
+        _undo_journal(paths, desktop)
         try:
             baseline = _load_record(paths.baseline)
         except FileNotFoundError:
@@ -634,7 +635,9 @@ def restore(
             Path(name): _decode_bytes(content) for name, content in baseline["files"].items()
         }
         # A record from before `created` names none: a file it emptied stays.
-        created = set(baseline["created"])
+        # One that is gone is not made again only to be empty.
+        shared = [*baseline["keys"], *baseline["edits"]]
+        created = {*baseline["created"], *(name for name in shared if not os.path.lexists(name))}
         kept: list[str] = []
         for name, originals in baseline["keys"].items():
             path = Path(name)
@@ -661,14 +664,12 @@ def restore(
             if take_out is None:
                 raise ValueError(f"{path}: restore does not know how to take BigStyle's lines out")
             displaced = baseline["displaced"].get(name, "")
-            edited = take_out(read_text(path), displaced, name in created)
+            text = read_text(path)
+            try:
+                edited = take_out(text, displaced, name in created)
+            except ValueError as error:
+                raise ValueError(f"{path}: {error}") from error
             contents[path] = None if edited is None else edited.encode()
-        _publish(paths, baseline["roots"], contents, baseline["settings"], desktop, None)
+        _publish(paths, contents, baseline["settings"], desktop, None)
         also()
         return kept
-
-
-def recover(paths: UserPaths, desktop: DesktopSettings) -> bool:
-    """Undo an apply a crash interrupted; False when there was none."""
-    with writer_lock(paths.lock):
-        return _recover(paths, desktop)

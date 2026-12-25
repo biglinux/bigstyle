@@ -90,6 +90,8 @@ def atomic_write(
     `durable` syncs the file and its directory: only for records whose write
     order recovery depends on. Everything else is settings, BigStyle's and those
     it edits in shared files: a power cut may bring back the text a write replaced.
+    What a restore or a rollback writes is the exception: it then removes the only
+    record that could write it again.
     """
     target = Path(os.path.realpath(path, strict=os.path.ALLOW_MISSING))
     if path.is_symlink() and not target.exists():
@@ -113,7 +115,7 @@ def atomic_write(
                 os.fsync(stream.fileno())
         os.replace(temporary, target)
         if durable:
-            _sync_directory(target.parent)
+            sync_directory(target.parent)
     except BaseException as error:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -137,7 +139,8 @@ def _umask() -> int:
     raise OSError("/proc/self/status does not report the umask")
 
 
-def _sync_directory(directory: Path) -> None:
+def sync_directory(directory: Path) -> None:
+    """Make the files created, replaced and removed in `directory` so far survive a power cut."""
     descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(descriptor)
@@ -153,7 +156,7 @@ def atomic_remove(path: Path, *, durable: bool = False) -> None:
     except FileNotFoundError:
         return
     if durable:
-        _sync_directory(path.parent)
+        sync_directory(path.parent)
 
 
 def save_profile(path: Path, profile: AppearanceProfile) -> None:
