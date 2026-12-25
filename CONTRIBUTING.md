@@ -152,7 +152,8 @@ from the top of the checkout:
 
 ```sh
 xgettext --files-from=po/POTFILES.in --language=Rust --keyword --keyword=tr \
-  --from-code=UTF-8 --no-wrap --sort-by-file --add-location=file --package-name=BigStyle --output=po/bigstyle.pot
+  --from-code=UTF-8 --no-wrap --sort-by-file --add-location=file \
+  --package-name=BigStyle --output=po/bigstyle.pot
 msgmerge --update --backup=none po/pt_BR.po po/bigstyle.pot
 msgfmt --check --output-file=/dev/null po/pt_BR.po
 ```

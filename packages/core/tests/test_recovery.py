@@ -179,7 +179,7 @@ def _lines(content: bytes | str) -> list[str]:
 def test_cut_change_restores(
     tmp_path: Path, interrupted: str, apply_between: bool, changed_since: bool
 ) -> None:
-    """Guards: recovery: a cut at each write in turn, then others' changes, then a restore."""
+    """A cut at each write in turn, then others' changes, then a restore."""
     root = tmp_path / "home"
     paths = _desktop(root)
     found = _tree(root)
@@ -237,7 +237,7 @@ def test_cut_change_is_reported_until_finished(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("failing", ["first apply", "second apply", "restore"])
 def test_failed_write_puts_everything_back(tmp_path: Path, failing: str) -> None:
-    """Guards: recovery: an error at each write in turn, files, settings and baseline alike."""
+    """An error at each write in turn, files, settings and baseline alike."""
     root = tmp_path / "home"
     paths = _desktop(root)
     whole = _style_plan(paths, ThemeVariant.DARK, everything=True)
@@ -268,7 +268,7 @@ def test_failed_write_puts_everything_back(tmp_path: Path, failing: str) -> None
 def test_restore_syncs_before_baseline_goes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Guards: ordering: a power cut after a restore never finds BigStyle's files alone."""
+    """A power cut after a restore never finds BigStyle's files alone."""
     root = tmp_path / "home"
     paths, settings = _desktop(root), Settings()
     files = [root / name for name in SHARED]
@@ -305,7 +305,7 @@ def test_restore_syncs_before_baseline_goes(
 def test_rollback_syncs_before_baseline_goes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Guards: ordering: a power cut after a failed first apply never finds its files alone."""
+    """A power cut after a failed first apply never finds its files alone."""
     root = tmp_path / "home"
     paths, settings = _desktop(root), Settings()
     found = _tree(root)
@@ -367,7 +367,7 @@ def _cut_in_the_rollback(step: int, paths: UserPaths, settings: Settings) -> boo
 
 
 def test_cut_rollback_of_restore_restores(tmp_path: Path) -> None:
-    """Guards: recovery: the baseline goes back before any file a rollback changes."""
+    """The baseline goes back before any file a rollback changes."""
     root = tmp_path / "home"
     paths = _desktop(root)
     found = _tree(root)
@@ -458,7 +458,7 @@ def test_cut_apply_style_restores(tmp_path: Path, step: int) -> None:
 def test_earlier_version_journal_is_undone_whole(
     tmp_path: Path, then_apply: bool, baseline_written: bool
 ) -> None:
-    """Guards: persisted format: a journal of files first and baseline last, from an upgrade."""
+    """A journal of files first and baseline last, from an upgrade."""
     root = tmp_path / "home"
     paths, settings = _desktop(root), Settings()
     found = _tree(root)
