@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Fonts installed from files, for this person alone: `~/.local/share/fonts`.
 
-use std::io;
-use std::path::Path;
+use std::ffi::OsString;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use adw::prelude::*;
 use big_gtk_kit::file_dialog::{self, FileRequest};
 use big_os_kit::confinement::{BWRAP, system_only_namespace};
+use big_os_kit::file_io::{create_dir_all, open_regular, rename_no_replace};
 use big_os_kit::subprocess::BigSubprocessSpec;
 use gtk::{gio, glib};
 
@@ -88,31 +91,91 @@ fn reread() {
     }
 }
 
-/// Copy the font `file` into `folder` and return the family it holds.
+/// Copy the font `file` into `folder`, under a free name when another file has
+/// its own, and return the family it holds.
 fn install(file: &Path, folder: &Path) -> io::Result<String> {
-    let name = file
-        .file_name()
-        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+    if !file.is_file() {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
     if std::fs::metadata(file)?.len() > MAX_FONT_BYTES {
         return Err(io::Error::from(io::ErrorKind::FileTooLarge));
     }
     let family = family_in(file)?;
-    std::fs::create_dir_all(folder)?;
-    let target = folder.join(name);
-    if target.canonicalize().ok() == file.canonicalize().ok() {
-        return Ok(family);
-    }
-    // Written beside it first: a program reading fonts now never finds half of one.
-    let mut partial = name.to_owned();
-    partial.push(".part");
-    let partial = folder.join(partial);
-    let copied = std::fs::copy(file, &partial).and_then(|_| std::fs::rename(&partial, &target));
-    if let Err(error) = copied {
-        // The copy failed already; what is left of it is not a font by its name.
+    create_dir_all(folder)?;
+    let mut free = names(file).map(|name| folder.join(name));
+    // Copied beside it first, hidden from fontconfig: a program reading fonts
+    // meanwhile never finds half of one.
+    let (partial, mut copy) = create_partial(folder)?;
+    let published = File::open(file)
+        .and_then(|mut font| io::copy(&mut font, &mut copy))
+        .and_then(|_| {
+            loop {
+                let target = free.next().ok_or(io::ErrorKind::AlreadyExists)?;
+                match rename_no_replace(&partial, &target) {
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        // Unreadable, it is another file all the same.
+                        if same_content(file, &target).unwrap_or(false) {
+                            return std::fs::remove_file(&partial);
+                        }
+                    }
+                    done => return done,
+                }
+            }
+        });
+    if let Err(error) = published {
+        // What is left of a failed copy is not a font by its name.
         let _ = std::fs::remove_file(&partial);
         return Err(error);
     }
     Ok(family)
+}
+
+/// The name of `file`, then the same with a number before its extension.
+fn names(file: &Path) -> impl Iterator<Item = OsString> {
+    let stem = file.file_stem().unwrap_or_default().to_owned();
+    let extension = file.extension().map(ToOwned::to_owned);
+    (1..1000).map(move |number| {
+        let mut name = stem.clone();
+        if number > 1 {
+            name.push(format!(" ({number})"));
+        }
+        if let Some(extension) = &extension {
+            name.push(".");
+            name.push(extension);
+        }
+        name
+    })
+}
+
+fn create_partial(folder: &Path) -> io::Result<(PathBuf, File)> {
+    let mut number = 0;
+    loop {
+        let path = folder.join(format!(".bigstyle-{}-{number}.part", std::process::id()));
+        match File::create_new(&path) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
+            made => return made.map(|file| (path, file)),
+        }
+    }
+}
+
+fn same_content(one: &Path, other: &Path) -> io::Result<bool> {
+    let (one, other) = (open_regular(one)?, open_regular(other)?);
+    if one.metadata()?.len() != other.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut one, mut other) = (BufReader::new(one), BufReader::new(other));
+    loop {
+        let (left, right) = (one.fill_buf()?, other.fill_buf()?);
+        let length = left.len().min(right.len());
+        if left[..length] != right[..length] {
+            return Ok(false);
+        }
+        if length == 0 {
+            return Ok(left.len() == right.len());
+        }
+        one.consume(length);
+        other.consume(length);
+    }
 }
 
 /// The family of the font `file`, read by fontconfig apart from the person's files;
@@ -148,8 +211,6 @@ fn family_in(file: &Path) -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     /// A file that only calls itself a font leaves the folder as it was.
@@ -176,6 +237,29 @@ mod tests {
             std::fs::read(&copy).expect("copied"),
             std::fs::read(&font).expect("read")
         );
+        // Chosen again it is there already; another font of that name keeps its own.
+        install(&font, &folder).expect("installed");
+        assert_eq!(files(&folder).len(), 1);
+        std::fs::write(&copy, "another font").expect("written");
+        std::fs::write(folder.join("mine.part"), "kept").expect("written");
+        install(&font, &folder).expect("installed");
+        assert_eq!(std::fs::read(&copy).expect("read"), b"another font");
+        let [second, _, _] = files(&folder)
+            .try_into()
+            .expect("the font, the other and mine.part");
+        assert_eq!(
+            std::fs::read(second).expect("copied"),
+            std::fs::read(&font).expect("read")
+        );
         std::fs::remove_dir_all(&place).expect("removed");
+    }
+
+    fn files(folder: &Path) -> Vec<PathBuf> {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(folder)
+            .expect("the folder")
+            .map(|entry| entry.expect("an entry").path())
+            .collect();
+        files.sort();
+        files
     }
 }
