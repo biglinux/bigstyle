@@ -345,6 +345,18 @@ def _frame_changes(paths: UserPaths, frame: dict[str, str]) -> dict[str, bool | 
     return {key: value for key, value in wanted.items() if getattr(effects, key) != value}
 
 
+def _reframe(
+    paths: UserPaths, frame: dict[str, str], changes: dict[str, bool | int | str | None]
+) -> list[str]:
+    """Write the `changes` that `frame` asks for; return them as `set` takes them."""
+    if changes:
+        set_frame_effects(paths, changes)
+    # A key set to follow again prints the word that set it.
+    return [
+        f"{key}={frame[key] if value is None else spelled(value)}" for key, value in changes.items()
+    ]
+
+
 def _set(paths: UserPaths, assignments: Sequence[str]) -> None:
     values: dict[str, str] = {}
     for assignment in assignments:
@@ -381,13 +393,7 @@ def _set(paths: UserPaths, assignments: Sequence[str]) -> None:
     if switched:
         set_blur_switch(paths, blur == "true")
         printed.append(f"blur={blur}")
-    if reframed:
-        set_frame_effects(paths, reframed)
-        # A key set to follow again prints the word that set it.
-        printed += [
-            f"{key}={frame[key] if value is None else spelled(value)}"
-            for key, value in reframed.items()
-        ]
+    printed += _reframe(paths, frame, reframed)
     after = describe(changed)
     # An edited theme, or a change cut short, can read the same and still be written.
     printed = printed or [f"{key}={spelled(after[key])}" for key in assigned if key in after]
@@ -444,11 +450,17 @@ def _change(
 def _reset(paths: UserPaths, keys: Sequence[str]) -> None:
     """Put `keys`, or every setting of BigStyle's own, back to what a new desktop starts with."""
     outlined = session_compositor() == "big-compositor"
-    if "outline_color" in keys and not outlined:
-        raise UsageError("outline_color: this desktop's compositor has no outline to reset")
-    wanted = keys or [
-        key for key in ("theme", *default_values()) if outlined or key != "outline_color"
-    ]
+    framing = next((key for key in keys if key in (*FRAME_KEYS, "outline_color")), None)
+    if framing is not None and not outlined:
+        raise UsageError(
+            f"{framing}: this desktop's compositor has no outline or shadow settings to reset"
+        )
+    defaults = describe_frame(FrameEffects())
+    frame = {key: spelled(defaults[key]) for key in keys if key in defaults}
+    reframed = _frame_changes(paths, frame) if frame else {}
+    wanted = [key for key in keys or ("theme", *default_values()) if key not in frame]
+    if not outlined and not keys:
+        wanted.remove("outline_color")
     appearance, user_profiles, problems = _current(paths)
     families = installed_families() if {"font", "monospace_font"} & set(wanted) else ()
     try:
@@ -457,6 +469,7 @@ def _reset(paths: UserPaths, keys: Sequence[str]) -> None:
         raise UsageError(str(error)) from error
     flatpak = "flatpak" in wanted and "flatpak" not in kept
     printed = _change(paths, appearance, changed, problems, flatpak=flatpak)
+    printed += _reframe(paths, frame, reframed)
     print(" ".join(printed) or "Nothing to change.")
     for key, why in kept.items():
         print(f"bigstyle: warning: {key} stays as it is: {why}", file=sys.stderr)

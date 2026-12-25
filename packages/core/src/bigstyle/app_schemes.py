@@ -70,12 +70,15 @@ def load_app_schemes(paths: UserPaths) -> dict[str, str]:
 
 
 def move_app_schemes(paths: UserPaths, moved: Mapping[str, str]) -> None:
-    """Move every program wearing an id in `moved` to the one it maps to."""
-    with writer_lock(paths.lock):
-        choices = _saved(paths)
-        after = {app: moved.get(scheme, scheme) for app, scheme in choices.items()}
-        if after != choices:
-            _write(paths, after)
+    """Move every program wearing an id in `moved` to the one it maps to.
+
+    The caller holds the writer lock since before the ids changed, so no
+    program was given a new id that reads as an old one.
+    """
+    choices = _saved(paths)
+    after = {app: moved.get(scheme, scheme) for app, scheme in choices.items()}
+    if after != choices:
+        _write(paths, after)
 
 
 def set_app_scheme(paths: UserPaths, app: str, scheme: str | None) -> dict[str, str]:

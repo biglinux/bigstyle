@@ -79,7 +79,9 @@ class ProfileLibrary:
 
 
 def save_profile_library(
-    paths: UserPaths, change: Callable[[ProfileLibrary], ProfileLibrary]
+    paths: UserPaths,
+    change: Callable[[ProfileLibrary], ProfileLibrary],
+    then: Callable[[ProfileLibrary, ProfileLibrary], None] | None = None,
 ) -> ProfileLibrary:
     """Write the library `change` makes of the one on disk, under the writer lock; return it.
 
@@ -87,7 +89,8 @@ def save_profile_library(
     the caller read it (`bigstyle import-palette` while the window is open).
     A library that cannot be read is themes somebody made, not an empty one:
     `change` starts from an empty library, and the file is kept beside the new
-    one under the first free `unreadable_library_path` name.
+    one under the first free `unreadable_library_path` name. `then` gets the
+    library before and after, once it is written and still under the lock.
     """
     path = paths.profile_library
     with writer_lock(paths.lock):
@@ -107,6 +110,8 @@ def save_profile_library(
                 kept = path.with_name(f"{path.name}.unreadable-{number}")
             path.rename(kept)
         atomic_write(path, encoded)
+        if then is not None:
+            then(current, updated)
         return updated
 
 
