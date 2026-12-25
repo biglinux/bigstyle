@@ -21,7 +21,7 @@ BigStyle follows `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME`.
 | Everything | the GSettings keys `color-scheme`, `gtk-theme` and `icon-theme` in `org.gnome.desktop.interface`, and when fonts change, `font-name`, `monospace-font-name`, `font-antialiasing`, `font-hinting` and `font-rgba-order`; one block in `~/.config/fontconfig/fonts.conf` |
 | Icons | a copy of the icon set's folder and device icons in the accent color, in `~/.local/share/icons/<set>-accent-<rrggbb>` |
 | Flatpak | `~/.local/share/flatpak/overrides/global` gives every Flatpak app read-only access to the GTK folders, `kdeglobals`, the color schemes, `big-qt-themerc` and fontconfig. Until restore, these grants take the place of your own grants of those paths. A path you refused there stays refused, and BigStyle does not grant it. `flatpak override --user --nofilesystem` writes such a refusal as `!xdg-config/gtk-4.0`. While Qt apps follow the colors, the same file sets `QT_QPA_PLATFORMTHEME=kde` and `PLASMA_INTEGRATION_USE_PORTAL=1`. A value you set for either name yourself stays. While that access is turned off, BigStyle keeps `~/.config/bigstyle/flatpak-declined`. |
-| BigStyle | `~/.config/bigstyle/depth.json` (finish, layout, window buttons and the intensity of each scheme); `~/.config/bigstyle/blur.ini` while any part is translucent; in `~/.local/state/bigstyle/`, the theme in use (`profile.json`), what restore puts back (`baseline.json`) and the journal of an apply in progress |
+| BigStyle | `~/.config/bigstyle/depth.json` (finish, layout, window buttons and the intensity of each scheme); `~/.config/bigstyle/blur.ini` while any part is translucent; in `~/.local/state/bigstyle/`, the theme in use (`profile.json`), what restore puts back (`baseline.json`) and, while an apply or a restore runs, an empty `unfinished` |
 | Palette library | `~/.local/share/bigstyle/schemes.css` and `schemes.json`, and one GtkSourceView style per palette in `~/.local/share/gtksourceview-5/styles/bigstyle-*.xml`, for programs that give one window a palette of its own |
 
 GTK does not paint an icon set's accent parts in the accent as KDE does, so
@@ -107,6 +107,15 @@ error and puts back what it had changed. A restore that fails partway can
 leave a file that was a link as a regular copy of what it pointed to; the next
 restore removes it.
 
-Files are replaced atomically. A journal written before each apply holds what
-every file held, so an apply interrupted halfway is undone by the next apply
-or restore, from the window or the command line.
+Files are replaced atomically. What restore puts back is saved before an apply
+changes the first file, and removed only after a restore has put back the last
+one. An apply or a restore that a crash or a power cut interrupts is therefore
+a change like any other: the next apply, from the window or the command line,
+writes over it, and the next restore takes everything out. What you changed
+since is treated as after a finished apply. Restore keeps every key and line
+BigStyle does not set, and gives the keys, grants and settings BigStyle set the
+values from before it, even where you have changed or revoked them since. A
+shared file you removed comes back only to hold such values, or the theme rules
+or grants an apply had set aside.
+An apply that an earlier version of BigStyle left interrupted is undone whole
+first: its files go back to what they held before it.

@@ -1,0 +1,73 @@
+/* The choices of BigStyle's pages. Colors come from the theme in use, but for
+   the accents offered, whose values are bigstyle.appearance.ACCENTS. */
+
+.bigstyle-tile {
+  padding: 8px;
+  border-radius: var(--r-card, 12px);
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  outline-offset: 2px;
+}
+
+.bigstyle-tile > radio,
+.bigstyle-swatch > radio {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  -gtk-icon-source: none;
+  -gtk-icon-size: 0;
+}
+
+.bigstyle-tile:hover {
+  background-color: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.bigstyle-tile:checked {
+  border-color: var(--accent-bg-color);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent-bg-color);
+}
+
+.bigstyle-swatch {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 9999px;
+  background-color: var(--accent-bg-color);
+  color: white;
+}
+
+.bigstyle-swatch.blue { background-color: #3584e4; }
+.bigstyle-swatch.teal { background-color: #2190a4; }
+.bigstyle-swatch.green { background-color: #3a944a; }
+.bigstyle-swatch.yellow { background-color: #c88800; }
+.bigstyle-swatch.orange { background-color: #ed5b00; }
+.bigstyle-swatch.red { background-color: #e62d42; }
+.bigstyle-swatch.pink { background-color: #d56199; }
+.bigstyle-swatch.purple { background-color: #9141ac; }
+.bigstyle-swatch.slate { background-color: #6f8396; }
+
+.bigstyle-swatch image {
+  opacity: 0;
+}
+
+.bigstyle-swatch:checked image {
+  opacity: 1;
+}
+
+.bigstyle-swatch:checked,
+.bigstyle-chosen {
+  box-shadow:
+    0 0 0 2px var(--card-bg-color),
+    0 0 0 4px var(--accent-bg-color);
+  border-radius: 9999px;
+}
+
+@media (prefers-contrast: more) {
+  .bigstyle-tile {
+    border-color: currentColor;
+  }
+}

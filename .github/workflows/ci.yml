@@ -12,14 +12,22 @@ jobs:
     name: Tests, lint, types and rendered contracts
     runs-on: ubuntu-latest
     # A digest, so a run reads the image it was reviewed with; pacman -Syu updates it.
-    container: archlinux:latest@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899
+    # The window reads a font file inside bubblewrap, whose namespaces and /proc the
+    # container's default confinement refuses.
+    container:
+      image: archlinux:latest@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899
+      options: >-
+        --cap-add SYS_ADMIN
+        --security-opt seccomp=unconfined
+        --security-opt apparmor=unconfined
+        --security-opt systempaths=unconfined
     steps:
       - name: Install the toolkit the generators target
         run: |
           pacman -Syu --noconfirm --needed \
             git python python-gobject python-pygobject-stubs python-cairo python-pytest python-pillow \
-            gtk3 gtk4 libadwaita ruff mypy mutter dbus \
-            base-devel pkgconf wayland wayland-protocols
+            rust gtk3 gtk4 libadwaita ruff mypy mutter dbus \
+            base-devel pkgconf wayland wayland-protocols bubblewrap fontconfig
 
       - name: Record the toolkit baseline
         run: pacman -Q gtk3 gtk4 libadwaita python
@@ -34,7 +42,13 @@ jobs:
           ruff format --check .
 
       - name: Types
-        run: mypy -p bigstyle -p bigstyle_gui
+        run: mypy -p bigstyle
+
+      - name: Rust window
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --workspace --all-targets --config 'build.warnings="deny"'
+          cargo test --locked --workspace
 
       - name: Native libraries
         run: |
@@ -42,13 +56,13 @@ jobs:
 
       - name: Unit and generator tests
         env:
-          PYTHONPATH: packages/core/src:packages/gui/src
+          PYTHONPATH: packages/core/src
           GTK_A11Y: test
         run: pytest -q
 
-      - name: Rendered GTK contract gallery
+      - name: Rendered GTK contract gallery and window
         env:
-          PYTHONPATH: packages/core/src:packages/gui/src
+          PYTHONPATH: packages/core/src
           GTK_A11Y: test
           GSK_RENDERER: cairo
           BIGSTYLE_CONTRACT_DISPLAY: "1"
@@ -56,13 +70,17 @@ jobs:
           # The gallery needs a display: string assertions cannot tell a
           # selector that styles nothing from one that styles the wrong node.
           # It measures pixels as a Wayland session draws them, so a headless
-          # compositor gives it one.
+          # compositor gives it one, and the window's tests with it.
+          # That session has no keyboard, so no window in it becomes active.
           export XDG_RUNTIME_DIR=/tmp/runtime
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           dbus-run-session -- sh -ec '
             mutter --headless --wayland --no-x11 --wayland-display=wayland-ci \
               --virtual-monitor 1280x720 &
             timeout 30 sh -c "until [ -S $XDG_RUNTIME_DIR/wayland-ci ]; do sleep 0.1; done"
-            WAYLAND_DISPLAY=wayland-ci pytest -q packages/core/tests/test_gtk_contract_gallery.py \
+            export WAYLAND_DISPLAY=wayland-ci
+            pytest -q packages/core/tests/test_gtk_contract_gallery.py \
               packages/core/tests/test_gtk_toolbar_gallery.py
+            BIG_RUN_UI_SMOKE=1 cargo test --locked --workspace -- --include-ignored \
+              --skip active_window_reads_bigstyle
           '

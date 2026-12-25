@@ -34,7 +34,7 @@ from render import profiles, slug  # noqa: E402
 PROGRAMS = (
     ("org.gnome.Nautilus", ["nautilus", "--new-window", "/usr"]),
     ("org.gnome.TextEditor", ["gnome-text-editor", "--new-window"]),
-    ("com.biglinux.BigStyle", [sys.executable, "-m", "bigstyle_gui.app"]),
+    ("com.biglinux.BigStyle", ["bigstyle-gui"]),
     ("thunar", ["thunar", "/usr"]),
     ("nemo", ["nemo", "/usr"]),
     ("org.kde.dolphin", ["dolphin", "--new-window", "/usr"]),
@@ -68,7 +68,7 @@ def environment(home: Path, gtk3_module: Path, qt_theme: tuple[Path, Path]) -> d
         # GDK takes settings only from a portal the bus could start, and this
         # session runs one it has no service file for.
         GDK_DEBUG="portals",
-        PYTHONPATH=f"{REPOSITORY / 'packages/core/src'}:{REPOSITORY / 'packages/gui/src'}",
+        PYTHONPATH=str(REPOSITORY / "packages/core/src"),
     )
     return variables
 

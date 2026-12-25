@@ -468,7 +468,7 @@ def set_frame_effects(paths: UserPaths, changes: Mapping[str, bool | int | str |
 
 @dataclass(frozen=True, slots=True)
 class WindowFrame:
-    """The corners big-compositor gives the windows it decorates, for GTK 4 to wear.
+    """What big-compositor draws around GTK 4's windows and menus, for them to fit.
 
     The compositor draws every window's shadow and sides itself, around the
     window's geometry; GTK 4 windows draw their own corners, so BigStyle gives
@@ -480,6 +480,9 @@ class WindowFrame:
     # `[effects] reduced`, or `[decorations] square_corners = "always"`.
     square: bool = False
     radius: int | None = None
+    # Whether it draws the shadow of a menu: under reduced effects, or at size
+    # or strength 0, the menu's own is the only one.
+    menu_shadow: bool = True
 
 
 def _whole(value: str | None, highest: int) -> int | None:
@@ -509,7 +512,7 @@ def reduced_by_default(environment: Mapping[str, str] | None = None) -> bool:
 
 
 def window_frame(text: str, by_default: bool = False) -> WindowFrame:
-    """Return the corners the compositor draws with the configuration `text`.
+    """Return the frame the compositor draws with the configuration `text`.
 
     `by_default` is whether it reduces effects while `[effects] reduced` is
     unset ([`reduced_by_default`]).
@@ -520,4 +523,9 @@ def window_frame(text: str, by_default: bool = False) -> WindowFrame:
     return WindowFrame(
         square=reduced or values.get("square_corners") in _ALWAYS,
         radius=_whole(values.get("corner_radius"), CORNER_RADII[1]),
+        menu_shadow=not reduced
+        and all(
+            _whole(values.get(key), FRAME_EFFECT_RANGES[key][1]) != 0
+            for key in ("menu_shadow_size", "menu_shadow_strength")
+        ),
     )

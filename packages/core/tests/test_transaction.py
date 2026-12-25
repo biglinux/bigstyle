@@ -126,11 +126,11 @@ def test_failed_write_rolls_back(
     real_write = transaction._write
     failures = [home["shared"]]
 
-    def failing_write(path: Path, content: bytes | None) -> None:
+    def failing_write(path: Path, content: bytes | None, *, durable: bool = False) -> None:
         if path in failures:
             failures.remove(path)
             raise OSError("disk full")
-        real_write(path, content)
+        real_write(path, content, durable=durable)
 
     monkeypatch.setattr(transaction, "_write", failing_write)
     with pytest.raises(OSError, match="disk full"):
@@ -140,7 +140,7 @@ def test_failed_write_rolls_back(
     assert status(paths) is ApplyState.NOT_APPLIED
 
 
-def test_failed_undo_keeps_journal(
+def test_failed_undo_keeps_baseline(
     paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     before = _snapshot(home)
@@ -149,18 +149,19 @@ def test_failed_undo_keeps_journal(
     # The apply's write of its last file fails, then the undo's of its first.
     calls: list[Path] = []
 
-    def failing_write(path: Path, content: bytes | None) -> None:
+    def failing_write(path: Path, content: bytes | None, *, durable: bool = False) -> None:
         calls.append(path)
         if path == home["shared"] or calls.count(home["owned"]) == 2:
             raise OSError("disk full")
-        real_write(path, content)
+        real_write(path, content, durable=durable)
 
     monkeypatch.setattr(transaction, "_write", failing_write)
     with pytest.raises(OSError, match="disk full"):
         apply(paths, _plan(home, "BigStyle"), settings)
 
     assert status(paths) is ApplyState.RECOVERY_NEEDED
-    assert transaction.recover(paths, settings)
+    monkeypatch.undo()
+    restore(paths, lambda _roots: {home["shared"]: _take_out("<!-- ours -->\n")}.get, settings)
     assert _snapshot(home) == before
     assert settings.values == {"color-scheme": "'default'"}
     assert status(paths) is ApplyState.NOT_APPLIED
@@ -190,7 +191,7 @@ def test_interrupted_apply_is_undone_next_time(paths: UserPaths, home: dict[str,
     settings = FakeSettings({"color-scheme": "'default'"})
     apply(paths, _plan(home, "BigStyle"), settings)
     applied = _snapshot(home)
-    # A crash after the journal of a second apply and after one of its writes.
+    # An earlier version's journal of a second apply, cut after one of its files and its setting.
     paths.journal.write_text(
         json.dumps(
             {
@@ -201,11 +202,11 @@ def test_interrupted_apply_is_undone_next_time(paths: UserPaths, home: dict[str,
             }
         )
     )
-    home["owned"].write_bytes(b"half")
+    home["owned"].write_bytes(b"second")
     settings.values["color-scheme"] = "'prefer-light'"
     assert status(paths) is ApplyState.RECOVERY_NEEDED
 
-    assert transaction.recover(paths, settings)
+    transaction._undo_journal(paths, settings)
 
     assert _snapshot(home) == applied
     assert settings.values == {"color-scheme": "'prefer-dark'"}
@@ -409,28 +410,9 @@ def test_record_past_cap_never_written(paths: UserPaths, monkeypatch: pytest.Mon
     record = {"version": 2, "roots": [str(paths.config_home)], "settings": {"k": "x" * 64}}
 
     with pytest.raises(ValueError, match="BigStyle reads back"):
-        transaction._save_record(paths.baseline, record)
+        transaction._record_bytes(paths.baseline, record)
 
     assert not paths.baseline.exists()
-
-
-def test_unreadable_recorded_file_counts_at_cap(
-    paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    settings = FakeSettings()
-    apply(paths, Plan(files={home["owned"]: b"ours"}), settings)
-    # Something replaced the file BigStyle wrote with a FIFO, which is never read.
-    home["owned"].unlink()
-    os.mkfifo(home["owned"])
-    plan = Plan(keys={home["kdeglobals"]: {"General": {"ColorScheme": "Big"}}})
-
-    monkeypatch.setattr(transaction, "MAX_RECORD_BYTES", transaction.MAX_CONFIG_BYTES)
-    with pytest.raises(ValueError, match="restore can journal"):
-        apply(paths, plan, settings)
-    monkeypatch.undo()
-    apply(paths, plan, settings)
-
-    assert "ColorScheme=Big" in home["kdeglobals"].read_text()
 
 
 def test_baseline_past_a_shared_file_limit_still_reads(
@@ -486,16 +468,18 @@ def test_malformed_record_is_refused(
     paths.journal.write_text(text)
 
     with pytest.raises(ValueError, match=str(paths.journal)):
-        transaction.recover(paths, FakeSettings())
+        transaction._undo_journal(paths, FakeSettings())
     paths.journal.unlink()
     with pytest.raises(ValueError, match=str(paths.baseline)):
         restore(paths, lambda _roots: {}.get, FakeSettings())
 
 
-def test_reapply_waits_for_recovery(paths: UserPaths, home: dict[str, Path]) -> None:
+@pytest.mark.parametrize("left", ["journal", "unfinished"])
+def test_reapply_waits_for_recovery(paths: UserPaths, home: dict[str, Path], left: str) -> None:
     apply(paths, _plan(home, "BigStyle"), FakeSettings())
     shared = home["shared"].read_text()
-    paths.journal.write_text(json.dumps({"version": 2, "files": {}, "settings": {}}))
+    marker: Path = getattr(paths, left)
+    marker.write_text(json.dumps({"version": 2, "files": {}, "settings": {}}))
 
     transaction.reapply_edits(paths, {home["shared"]: _append("<!-- again -->\n")})
 
@@ -539,7 +523,7 @@ def test_recovery_without_session_keeps_journal(paths: UserPaths, home: dict[str
     home["owned"].write_bytes(b"half")
 
     with pytest.raises(RuntimeError, match="graphical session"):
-        transaction.recover(paths, FakeSettings(available=False))
+        transaction._undo_journal(paths, FakeSettings(available=False))
 
     assert paths.journal.exists()
     assert home["owned"].read_bytes() == b"half"
@@ -553,11 +537,11 @@ def test_crash_in_the_first_apply_leaves_none_applied(
     write = transaction._write
     written: list[Path] = []
 
-    def crash_on_the_second(path: Path, content: bytes | None) -> None:
+    def crash_on_the_second(path: Path, content: bytes | None, *, durable: bool = False) -> None:
         written.append(path)
         if len(written) == 2:
             os._exit(9)
-        write(path, content)
+        write(path, content, durable=durable)
 
     child = os.fork()
     if child == 0:
@@ -567,30 +551,24 @@ def test_crash_in_the_first_apply_leaves_none_applied(
     assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 9
     assert status(paths) is ApplyState.RECOVERY_NEEDED
 
-    assert transaction.recover(paths, settings)
+    restore(paths, lambda _roots: {home["shared"]: _take_out("<!-- ours -->\n")}.get, settings)
 
     assert status(paths) is ApplyState.NOT_APPLIED
     assert _snapshot(home) == before
 
 
-def test_crash_before_the_first_journal_leaves_none_applied(
+def test_crash_before_baseline_applies_nothing(
     paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The baseline is written under the journal, so it never stands alone for an apply."""
-    save = transaction._save_record
-
-    def crash_at_the_journal(path: Path, record: dict[str, object]) -> None:
-        if path == paths.journal:
-            os._exit(9)
-        save(path, record)
-
+    before = _snapshot(home)
     child = os.fork()
     if child == 0:
-        monkeypatch.setattr(transaction, "_save_record", crash_at_the_journal)
+        monkeypatch.setattr(transaction, "_write_record", lambda *_: os._exit(9))
         apply(paths, _plan(home, "BigStyle"), FakeSettings())
         os._exit(0)
     assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 9
 
+    assert _snapshot(home) == before
     assert status(paths) is ApplyState.NOT_APPLIED
 
 
@@ -602,10 +580,10 @@ def test_failed_reapply_keeps_the_baseline_it_found(
     baseline = paths.baseline.read_bytes()
     write = transaction._write
 
-    def refuse_the_new_file(path: Path, content: bytes | None) -> None:
+    def refuse_the_new_file(path: Path, content: bytes | None, *, durable: bool = False) -> None:
         if path == home["owned"].with_name("new"):
             raise PermissionError(13, "Permission denied", str(path))
-        write(path, content)
+        write(path, content, durable=durable)
 
     monkeypatch.setattr(transaction, "_write", refuse_the_new_file)
     plan = _plan(home, "BigStyle")
@@ -622,39 +600,38 @@ def test_failed_reapply_keeps_the_baseline_it_found(
 def test_crash_after_restore_leaves_none_applied(
     paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Restore removes the baseline under its journal: once the journal goes, so has it."""
+    """Restore removes the baseline last: once it goes, everything is restored."""
+    before = _snapshot(home)
     settings = FakeSettings()
     apply(paths, _plan(home, "BigStyle"), settings)
     remove = transaction.atomic_remove
 
-    def crash_once_the_journal_goes(path: Path, *, durable: bool = False) -> None:
+    def crash_once_the_baseline_goes(path: Path, *, durable: bool = False) -> None:
         remove(path, durable=durable)
-        if path == paths.journal:
+        if path == paths.baseline:
             os._exit(9)
 
     child = os.fork()
     if child == 0:
-        monkeypatch.setattr(transaction, "atomic_remove", crash_once_the_journal_goes)
+        monkeypatch.setattr(transaction, "atomic_remove", crash_once_the_baseline_goes)
         restore(paths, lambda _roots: {home["shared"]: _take_out("<!-- ours -->\n")}.get, settings)
         os._exit(0)
     assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 9
 
+    assert _snapshot(home) == before
     assert status(paths) is ApplyState.NOT_APPLIED
 
 
-def test_unjournaled_first_apply_leaves_none_applied(
+def test_unrecorded_first_apply_leaves_none_applied(
     paths: UserPaths, home: dict[str, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A first apply that fails before its journal takes its baseline with it."""
+    """A first apply whose baseline cannot be written changes nothing."""
     before = _snapshot(home)
-    save = transaction._save_record
 
-    def refuse_the_journal(path: Path, record: dict[str, object]) -> None:
-        if path == paths.journal:
-            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(path))
-        save(path, record)
+    def refuse(path: Path, _content: bytes | None) -> None:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(path))
 
-    monkeypatch.setattr(transaction, "_save_record", refuse_the_journal)
+    monkeypatch.setattr(transaction, "_write_record", refuse)
 
     with pytest.raises(OSError) as refused:
         apply(paths, _plan(home, "BigStyle"), FakeSettings({"color-scheme": "'default'"}))
@@ -697,9 +674,8 @@ def test_unreadable_journal_file_is_written_back(paths: UserPaths, home: dict[st
     )
     home["owned"].unlink()
     os.mkfifo(home["owned"])
-    home["shared"].write_text("half")
 
-    assert transaction.recover(paths, FakeSettings())
+    transaction._undo_journal(paths, FakeSettings())
 
     assert home["owned"].read_bytes() == b"ours"
     assert home["shared"].read_text() == "<fontconfig/>\n"
@@ -712,10 +688,10 @@ def test_unwritable_file_never_blocks_the_undo(
     before = _snapshot(home)
     write = transaction._write
 
-    def read_only_kdeglobals(path: Path, content: bytes | None) -> None:
+    def read_only_kdeglobals(path: Path, content: bytes | None, *, durable: bool = False) -> None:
         if path == home["kdeglobals"]:
             raise PermissionError(13, "Permission denied", str(path))
-        write(path, content)
+        write(path, content, durable=durable)
 
     monkeypatch.setattr(transaction, "_write", read_only_kdeglobals)
     with pytest.raises(PermissionError):

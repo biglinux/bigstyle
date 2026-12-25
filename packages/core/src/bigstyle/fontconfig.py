@@ -102,6 +102,12 @@ def render_block(typography: Typography) -> str:
     return "\n".join(parts) + "\n"
 
 
+def aliases_documents(existing: str) -> bool:
+    """Return whether BigStyle's block in the file points documents at the chosen fonts."""
+    block = _BLOCK_PATTERN.search(existing)
+    return block is not None and f"<family>{_SANS_FAMILY}</family>" in block.group()
+
+
 def strip_block(existing: str) -> str:
     """Return the file without BigStyle's block, and with nothing else touched."""
     return _BLOCK_PATTERN.sub("", existing)

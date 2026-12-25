@@ -351,5 +351,27 @@ def test_frame_css_draws_no_shadow(text: str, worn: str | None) -> None:
     """Past its sides a window draws only the transparent band GTK resizes from."""
     css = window_frame_css(window_frame(text), "/* square */")
 
-    assert re.findall(r"box-shadow:[^;]*;", css) == ["box-shadow: 0 0 0 20px transparent;"]
+    window = css.partition("@media")[0]
+    assert re.findall(r"box-shadow:[^;]*;", window) == ["box-shadow: 0 0 0 20px transparent;"]
     assert worn is None or worn in css
+
+
+@pytest.mark.parametrize(
+    ("text", "drawn"),
+    [
+        ("", True),
+        ("[decorations]\nmenu_shadow_size = 20\n", True),
+        ("[decorations]\nmenu_shadow_size = 0\n", False),
+        ("[decorations]\nmenu_shadow_strength = 0\n", False),
+        ("[effects]\nreduced = true\n", False),
+    ],
+)
+def test_menu_drops_shadow_compositor_draws(text: str, drawn: bool) -> None:
+    css = window_frame_css(window_frame(text), "")
+
+    menu = "popover.menu:not(.big-menu-submenu) > contents {\n    box-shadow: none;"
+    assert (menu in css) is drawn
+    popover = re.search(r"  popover > contents \{\n    box-shadow: ([^;]*);", css)
+    assert popover is not None
+    # The third length of each layer is its blur.
+    assert {layer.split()[2] for layer in popover[1].split(",")} == {"0"}

@@ -2,15 +2,19 @@ import errno
 import json
 import os
 import re
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
+from typing import Any
 
 import pytest
-from bigstyle.appearance import FRAME_KEYS
+from bigstyle import cli
+from bigstyle.appearance import FRAME_KEYS, spelled
 from bigstyle.background_effect import announced_blur
 from bigstyle.cli import _KEYS_HELP, main
+from bigstyle.flatpak import MANAGED_PATHS
 from bigstyle.model import AppearanceProfile, ColorRole, ThemeVariant
 from bigstyle.presets import with_accent
-from bigstyle.storage import save_profile
+from bigstyle.storage import MAX_PROFILE_BYTES, save_profile
 
 
 def _set_xdg_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -77,7 +81,7 @@ def test_apply_says_why_roles_are_refused(
     assert main(["apply", "--profile", str(tmp_path / "grey.json")]) == 0
 
     # Even black on this grey is APCA Lc 50, under the 75 body text needs.
-    assert "Big Claro publishes no color roles: ink" in capsys.readouterr().err
+    assert "bigstyle: note: Big Claro publishes no color roles: ink" in capsys.readouterr().err
 
 
 def test_cli_preview_has_no_side_effects(
@@ -159,9 +163,33 @@ def _applied_light(
         ("window_buttons=square", {"window_buttons": "square"}),
         ("window_button_size=large", {"window_button_size": "large"}),
         ("corners=square", {"corners": "square"}),
-        ("transparency=15", {"transparency": 15}),
+        (
+            "transparency=15",
+            {
+                "transparency": 15,
+                "transparency_window": 15,
+                "transparency_headerbar": 15,
+                "transparency_sidebar": 15,
+                "transparency_menus": 15,
+            },
+        ),
+        ("transparency_menus=15", {"transparency": 15, "transparency_menus": 15}),
         ("blur=false", {"blur": False}),
-        ("text_size=larger", {"text_size": "larger"}),
+        ("text_size=larger", {"text_size": "larger", "text_points": 14, "monospace_points": 14}),
+        ("text_points=10.5", {"text_points": 10.5, "monospace_points": 10.5}),
+        ("monospace_points=12", {"monospace_points": 12}),
+        ("font=Sample Sans", {"font": "Sample Sans"}),
+        ("monospace_font=Sample Mono", {"monospace_font": "Sample Mono"}),
+        ("document_fonts=true", {"document_fonts": True}),
+        ("smoothing=false", {"smoothing": False}),
+        ("hinting=full", {"hinting": "full"}),
+        ("subpixel=vbgr", {"subpixel": "vbgr"}),
+        ("font_dpi=144", {"font_dpi": 144}),
+        ("light_intensity=strong", {"light_intensity": "strong"}),
+        ("dark_intensity=soft", {"dark_intensity": "soft"}),
+        ("accent=#8A2BE2", {"accent": "custom", "accent_color": "#8a2be2"}),
+        ("outline_color=#E0A030", {"outline_color": "#e0a030"}),
+        ("flatpak=false", {"flatpak": False}),
         ("icons=Sample", {"icons": "Sample"}),
     ],
 )
@@ -173,6 +201,7 @@ def test_set_changes_one_key(
     expected: dict[str, object],
 ) -> None:
     before = _applied_light(monkeypatch, tmp_path, capsys)
+    monkeypatch.setattr("bigstyle.cli.installed_families", lambda: ("Sample Sans", "Sample Mono"))
 
     assert main(["set", assignment]) == 0
 
@@ -330,9 +359,10 @@ def test_outline_and_shadows_need_big_compositor(
     _applied_light(monkeypatch, tmp_path, capsys)
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", "big:KDE")
 
-    assert "shadow_size" not in _current(capsys)
-    assert main(["set", "shadow_size=4"]) == 2
-    assert "no outline or shadow settings" in capsys.readouterr().err
+    assert not {"shadow_size", "outline_color", "effects_reduced"} & set(_current(capsys))
+    for assignment in ("shadow_size=4", "outline_color=#e0a030"):
+        assert main(["set", assignment]) == 2
+        assert "no outline or shadow settings" in capsys.readouterr().err
     assert not (tmp_path / "config" / "big-compositor").exists()
 
 
@@ -348,7 +378,15 @@ def test_set_back_restores_current(
         "corners=very-round",
         "transparency=12",
         "blur=false",
-        "text_size=large",
+        "text_points=10.5",
+        "monospace_points=13",
+        "transparency_headerbar=3",
+        "outline_color=#e0a030",
+        "light_intensity=soft",
+        "dark_intensity=strong",
+        "hinting=full",
+        "font_dpi=120",
+        "flatpak=false",
     ]
     assert main(["set", *changes]) == 0
     changed = _current(capsys)
@@ -357,7 +395,7 @@ def test_set_back_restores_current(
     back = [
         f"{key}={str(value).lower() if isinstance(value, bool) else value}"
         for key, value in before.items()
-        if key != "accent_color"
+        if key not in ("accent_color", "effects_reduced")
     ]
     assert main(["set", *back]) == 0
 
@@ -371,6 +409,16 @@ def test_set_back_restores_current(
     [
         ("corners=huge", "corners must be one of"),
         ("transparency=101", "transparency must be a whole number"),
+        ("transparency_sidebar=5", "transparency_sidebar can be at most transparency_window, 0: 5"),
+        ("light_intensity=dark", "light_intensity must be one of soft, normal, strong"),
+        ("accent=crimson", "slate, or #rrggbb: 'crimson'"),
+        ("outline_color=theme", "outline_color must be one of accent, or #rrggbb"),
+        ("text_points=5.9", "text_points must be from 6 to 24, in tenths"),
+        ("monospace_points=10.25", "monospace_points must be from 6 to 24"),
+        ("text_points=\u0661\u0662", "text_points must be from 6 to 24"),
+        ("font=Nowhere Sans", "no font named 'Nowhere Sans' is installed"),
+        ("font_dpi=95", "font_dpi must be a whole number from 96 to 192 or screen"),
+        ("accent_color=#ffffff", "unknown key 'accent_color'"),
         ("transparency=-1", "transparency must be a whole number"),
         ("transparency=\u0663", "transparency must be a whole number"),
         ("corners=Square", "corners must be one of"),
@@ -380,7 +428,7 @@ def test_set_back_restores_current(
         ("theme=Nowhere", "no theme is named 'Nowhere'"),
         ("icons=Nowhere", "no icon set named 'Nowhere' is installed"),
         ("color=red", "unknown key 'color'"),
-        ("color=red", "icons, blur, outline_width"),
+        ("color=red", "icons, flatpak, blur, outline_width"),
         ("corners", "expected KEY=VALUE"),
         ("shadow_size=49", "shadow_size must be a whole number from 0 to 48"),
         ("shadow_size=\u0663", "shadow_size must be a whole number"),
@@ -462,3 +510,353 @@ def test_every_compositor_key_is_documented() -> None:
         assert re.search(rf"^  {key} +\S", _KEYS_HELP, re.MULTILINE), key
         assert f"| `{key}` |" in table, key
         assert f"`{key}`" in restore_list, key
+
+
+def test_defaults_are_settable_keys(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Setting every default over a changed style gives each of them back."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["current", "--defaults", "--json"]) == 0
+    defaults = json.loads(capsys.readouterr().out)
+    monkeypatch.setattr(
+        "bigstyle.cli.installed_families", lambda: (defaults["font"], defaults["monospace_font"])
+    )
+    assert main(["set", "style=soft", "transparency=9", "shadow_size=3", "subpixel=rgb"]) == 0
+
+    assert main(["set", *(f"{key}={spelled(value)}" for key, value in defaults.items())]) == 0
+
+    current = _current(capsys)
+    assert {key: current[key] for key in defaults} == defaults
+
+
+def test_flatpak_refusal_is_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "flatpak=false"]) == 0
+    overrides = tmp_path / "data" / "flatpak" / "overrides" / "global"
+    overrides.parent.mkdir(parents=True, exist_ok=True)
+    refused = "".join(f"!{path};" for path in sorted(MANAGED_PATHS))
+    overrides.write_text(f"[Context]\nfilesystems={refused}\n")
+
+    assert main(["set", "flatpak=true"]) == 2
+
+    assert "your Flatpak permissions refuse xdg-config/big-qt-themerc" in capsys.readouterr().err
+
+
+def _themes(capsys: pytest.CaptureFixture[str]) -> dict[str, dict[str, object]]:
+    capsys.readouterr()
+    assert main(["themes", "--json"]) == 0
+    return {theme["name"]: theme for theme in json.loads(capsys.readouterr().out)}
+
+
+def test_themes_show_what_choosing_wears(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "accent=pink", "dark_intensity=strong"]) == 0
+    nord = _themes(capsys)["Nord"]
+    assert (nord["mode"], nord["builtin"], nord["scheme"]) == ("dark", True, "nord")
+
+    assert main(["set", "theme=Nord"]) == 0
+
+    worn = json.loads((tmp_path / "state" / "bigstyle" / "profile.json").read_text())
+    assert nord["worn"] == worn["colors"]
+    assert nord["worn"] != nord["colors"]
+    assert nord["terminal"] == [
+        "#3b4252", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#88c0d0", "#e5e9f0",
+        "#4c566a", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#8fbcbb", "#eceff4",
+    ]  # fmt: skip
+
+
+def test_saved_theme_is_listed_and_renamed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    capsys.readouterr()
+    assert main(["show-theme", "nord", "--accent", "#8a2be2"]) == 0
+    document = tmp_path / "mine.json"
+    document.write_text(capsys.readouterr().out)
+
+    # A theme never takes another's name.
+    assert main(["save-theme", str(document)]) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first == {"name": "Nord (2)", "scheme": "user-nord-2"}
+    assert main(["app-scheme", "bigterminal", first["scheme"]]) == 0
+
+    renamed = {**json.loads(document.read_text()), "name": "Mine"}
+    stdin = TextIOWrapper(BytesIO(json.dumps(renamed).encode()))
+    monkeypatch.setattr("sys.stdin", stdin)
+    capsys.readouterr()
+    assert main(["save-theme", "-", "--replace", "Nord (2)"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"name": "Mine", "scheme": "user-mine"}
+
+    themes = _themes(capsys)
+    assert "Nord (2)" not in themes
+    assert (themes["Mine"]["builtin"], themes["Mine"]["sibling"]) == (False, None)
+    wearing = json.loads((tmp_path / "config" / "bigstyle" / "app-schemes.json").read_text())
+    assert wearing["apps"] == {"bigterminal": "user-mine"}
+
+
+def _given(monkeypatch: pytest.MonkeyPatch, document: dict[str, object]) -> None:
+    stdin = TextIOWrapper(BytesIO(json.dumps(document).encode()))
+    monkeypatch.setattr("sys.stdin", stdin)
+
+
+@pytest.mark.parametrize("name", ["-mine", "-"])
+def test_theme_named_like_an_option(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    capsys.readouterr()
+    assert main(["show-theme", "Nord"]) == 0
+    document = {**json.loads(capsys.readouterr().out), "name": name}
+
+    _given(monkeypatch, document)
+    assert main(["save-theme", "-"]) == 0
+    capsys.readouterr()
+
+    assert main(["show-theme", "--", name]) == 0
+    assert json.loads(capsys.readouterr().out)["name"] == name
+    _given(monkeypatch, document)
+    assert main(["show-theme", "--profile", "-", "--accent", "#8a2be2"]) == 0
+    accented = json.loads(capsys.readouterr().out)
+    assert accented["name"] == name
+    assert accented["colors"]["accent_bg_color"] != document["colors"]["accent_bg_color"]
+    _given(monkeypatch, {**document, "name": "Mine"})
+    assert main(["save-theme", "-", f"--replace={name}"]) == 0
+    assert json.loads(capsys.readouterr().out)["name"] == "Mine"
+    assert name not in _themes(capsys)
+
+
+@pytest.mark.parametrize(
+    ("document", "message"),
+    [
+        (b"{", "not valid JSON"),
+        (b"[" * 200_000, "not valid JSON"),
+        (b"[]", "the root must be an object"),
+        (b'{"schema_version": 2}', "unsupported format"),
+        (b"\xff", "not valid JSON"),
+        (b" " * (MAX_PROFILE_BYTES + 1), "larger than"),
+    ],
+)
+def test_hostile_theme_document_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    document: bytes,
+    message: str,
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+    monkeypatch.setattr("sys.stdin", TextIOWrapper(BytesIO(document)))
+
+    assert main(["save-theme", "-"]) == 1
+
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "config" / "bigstyle").exists()
+
+
+def test_builtin_theme_never_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+    save_profile(tmp_path / "theme.json", AppearanceProfile.defaults(ThemeVariant.DARK))
+
+    assert main(["save-theme", str(tmp_path / "theme.json"), "--replace", "Big Escuro"]) == 1
+
+    assert "profile does not exist: Big Escuro" in capsys.readouterr().err
+
+
+def test_icon_sets_are_those_set_takes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+
+    assert main(["icon-sets", "--json"]) == 0
+
+    assert json.loads(capsys.readouterr().out) == [{"name": "Sample", "label": "Sample"}]
+
+
+def test_edited_theme_is_worn_again(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    capsys.readouterr()
+    assert main(["show-theme", "Nord"]) == 0
+    document = {**json.loads(capsys.readouterr().out), "name": "Mine"}
+    _given(monkeypatch, document)
+    assert main(["save-theme", "-"]) == 0
+    assert main(["set", "theme=Mine"]) == 0
+    _given(monkeypatch, {**document, "colors": {**document["colors"], "card_bg_color": "#123456"}})
+    assert main(["save-theme", "-", "--replace=Mine"]) == 0
+    capsys.readouterr()
+
+    assert main(["set", "theme=Mine", "accent=theme"]) == 0
+
+    assert capsys.readouterr().out == "theme=Mine accent=theme\n"
+    worn = json.loads((tmp_path / "state" / "bigstyle" / "profile.json").read_text())
+    assert worn["colors"]["card_bg_color"] == "#123456"
+    assert main(["set", "theme=Mine", "accent=theme"]) == 0
+    assert capsys.readouterr().out == "Nothing to change.\n"
+
+
+def test_set_finishes_a_cut_change(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every part is written again, the fonts among them, though `current` reads the same."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "theme=Nord", "text_points=12"]) == 0
+    fonts = tmp_path / "config" / "gtk-3.0" / "settings.ini"
+    written = fonts.read_text()
+    fonts.write_text(re.sub(r"^gtk-font-name=.*\n", "", written, flags=re.MULTILINE))
+    (tmp_path / "state" / "bigstyle" / "unfinished").touch()
+
+    assert main(["set", "theme=Nord"]) == 0
+
+    assert sorted(fonts.read_text().splitlines()) == sorted(written.splitlines())
+    capsys.readouterr()
+    assert main(["status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] == "applied"
+
+
+def test_reset_skips_what_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    monkeypatch.setattr("bigstyle.cli.installed_families", lambda: ("Sample Sans", "Sample Mono"))
+    changes = ["theme=Nord", "corners=square", "text_points=14", "font=Sample Sans", "accent=red"]
+    assert main(["set", "flatpak=false", *changes]) == 0
+    overrides = tmp_path / "data" / "flatpak" / "overrides" / "global"
+    overrides.parent.mkdir(parents=True, exist_ok=True)
+    refused = "".join(f"!{path};" for path in sorted(MANAGED_PATHS))
+    overrides.write_text(f"[Context]\nfilesystems={refused}\n")
+    capsys.readouterr()
+
+    assert main(["reset"]) == 0
+
+    said = capsys.readouterr().err
+    assert "warning: flatpak stays as it is: " in said
+    assert "warning: font stays as it is: " in said
+    current = _current(capsys)
+    assert (current["theme"], current["corners"], current["accent"]) == (
+        "Big Escuro",
+        "round",
+        "theme",
+    )
+    assert (current["text_points"], current["font"]) == (10, "Sample Sans")
+    assert (current["flatpak"], current["flatpak_grantable"]) == (False, False)
+    assert "xdg-config/gtk-4.0" in str(current["flatpak_refused"])
+
+
+@pytest.mark.parametrize(
+    ("text", "monospace", "expected"),
+    [(24, 10, 10), (14, 14, 10), (14, 12, 10), (12, 14, 12), (8, 8, 10), (14, 8, 8)],
+)
+def test_reset_text_keeps_the_terminal_legible(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    text: int,
+    monospace: int,
+    expected: int,
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", f"text_points={text}", f"monospace_points={monospace}"]) == 0
+
+    assert main(["reset", "text_points"]) == 0
+
+    current = _current(capsys)
+    assert (current["text_points"], current["monospace_points"]) == (10, expected)
+
+
+def test_reset_refuses_keys_without_defaults(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+
+    assert main(["reset", "corners", "icons"]) == 2
+
+    assert "'icons' has no default" in capsys.readouterr().err
+
+
+def test_reset_puts_back_the_outline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Named, the compositor's keys go back too; a bare reset leaves them."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["current", "--defaults", "--json"]) == 0
+    default = json.loads(capsys.readouterr().out)["outline_width"]
+    assert main(["set", f"outline_width={default + 1}", "shadow_color=#102030"]) == 0
+
+    assert main(["reset"]) == 0
+    capsys.readouterr()
+    assert _current(capsys)["outline_width"] == default + 1
+    assert main(["reset", "outline_width", "shadow_color"]) == 0
+
+    assert capsys.readouterr().out == f"outline_width={default} shadow_color=theme\n"
+    assert _current(capsys)["outline_width"] == default
+
+
+def test_set_says_it_grants_flatpak(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _set_xdg_environment(monkeypatch, tmp_path)
+
+    assert main(["set", "corners=square"]) == 0
+    assert capsys.readouterr().out == "corners=square flatpak=true\n"
+    assert main(["set", "corners=soft"]) == 0
+    assert capsys.readouterr().out == "corners=soft\n"
+
+
+def test_transparency_reaches_every_part(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "transparency_window=20"]) == 0
+
+    assert main(["set", "transparency=20"]) == 0
+
+    current = _current(capsys)
+    parts = ("window", "headerbar", "sidebar", "menus")
+    assert [current[f"transparency_{part}"] for part in parts] == [20] * 4
+
+
+def test_reset_reaches_the_exact_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Neither value is a named step, though `current` reads both as the default's."""
+    _set_xdg_environment(monkeypatch, tmp_path)
+    profile = AppearanceProfile.defaults(ThemeVariant.DARK).with_changes(corner_radius=10)
+    save_profile(tmp_path / "theme.json", profile)
+    assert main(["apply", "--profile", str(tmp_path / "theme.json")]) == 0
+    assert main(["set", "text_points=10.5"]) == 0
+
+    assert main(["reset", "text_size", "corners"]) == 0
+
+    assert _current(capsys)["text_points"] == 10
+    worn = json.loads((tmp_path / "state" / "bigstyle" / "profile.json").read_text())
+    assert worn["corner_radius"] == 9
+
+
+def test_opt_out_made_meanwhile_holds(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A change that names no Flatpak access grants none another command just declined."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "corners=square"]) == 0
+    real_apply = cli.apply_style
+
+    def after_an_opt_out(*args: Any, **options: Any) -> bool:
+        monkeypatch.setattr(cli, "apply_style", real_apply)
+        assert main(["set", "flatpak=false"]) == 0
+        capsys.readouterr()
+        return real_apply(*args, **options)
+
+    monkeypatch.setattr(cli, "apply_style", after_an_opt_out)
+
+    assert main(["set", "corners=soft"]) == 0
+
+    assert "flatpak=true" not in capsys.readouterr().out
+    assert _current(capsys)["flatpak"] is False
+    assert (tmp_path / "config" / "bigstyle" / "flatpak-declined").is_file()

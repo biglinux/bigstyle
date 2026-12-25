@@ -2,7 +2,7 @@
 
 Give GTK and Qt apps one look: light or dark, a theme, an accent color, fonts and icons.
 
-![BigStyle's Themes page: the accent colors, the light and dark intensity, and the first themes, with Big Claro chosen](docs/images/bigstyle-light.png)
+![BigStyle's Colors and themes page: light or dark, the accent colors, the intensity, and the first themes](docs/images/bigstyle-light.png)
 
 - One choice reaches GTK 3, GTK 4, Qt 5, Qt 6, the window title bars and
   Flatpak apps, and open apps follow it.
@@ -17,8 +17,8 @@ BigStyle is in the BigLinux repository, in two packages:
 
 | Package | Contents |
 | --- | --- |
-| `bigstyle` | the engine, the `bigstyle` command, and the GTK 3 module |
-| `bigstylegui` | the window, its translations and desktop entry |
+| `bigstyle` | the engine, the `bigstyle` command, the GTK 3 module and the translations |
+| `bigstylegui` | the window and its desktop entry |
 
 ```sh
 sudo pacman -S bigstylegui
@@ -30,30 +30,30 @@ command line without the window.
 BigStyle needs:
 
 - Python 3.14 or newer, PyGObject, GTK 3, GTK 4 and libadwaita
-- pycairo (`python-cairo`), for the window
 - adw-gtk-theme, the GTK 3 theme BigStyle styles over
 - big-qt-theme, the Qt style and the KWin title bars, from the BigLinux
   repository
 
 ## Use
 
-Open BigStyle from the menu, or run `bigstyle-gui`. Each change reaches the
-desktop as you make it; there is no Apply button. The window has four pages:
+Open BigStyle from the menu, or run `bigstyle-gui`. In BigDesktop the same pages are
+in Settings, under Background and colors. Each change reaches the desktop as you
+make it; there is no Apply button. There are four pages:
 
-- **Themes**: the theme, light or dark, the accent color, how light or dark
+- **Colors and themes**: the theme, light or dark, the accent color, how light or dark
   the backgrounds of each scheme are, your own themes, to create, import or
   export, and whether Flatpak apps follow.
-- **Style**: how buttons stand off the window (the Finish), how the sidebar
+- **Windows and buttons**: how buttons stand off the window (the Finish), how the sidebar
   sits beside the content, the window buttons, corners and transparency.
-  Blur shows where the compositor has a switch for it, and under
-  big-compositor, the outline of the window in use and the shadows.
-- **Text**: the text size, how sharp letters are drawn, and the interface and
+  Blur shows where the compositor has a switch for it. BigDesktop's Settings have
+  it, the outline of the window in use and the shadows on their own pages.
+- **Letters**: the text size, how sharp letters are drawn, and the interface and
   terminal fonts.
 - **Icons**: the icon set, in its light or dark version to match the theme.
 
 To go back, use the Restore button of a group, which shows while that group
 differs from how BigStyle comes. Restore Everything to the Default, in the main
-menu, puts the theme, accent color, intensity, the settings on Style and Text
+menu, puts the theme, accent color, intensity, the settings on Windows and buttons and on Letters
 (the outline's color among them) and Flatpak access back to how they come in
 BigLinux. It keeps light or dark, your themes, the icon set, and the
 compositor's blur, the outline's line and glow, and the shadows. To put back
@@ -111,7 +111,7 @@ The user guide is in [docs/user](docs/user/command-line.md).
 which checks a change must pass. To try the window from source:
 
 ```sh
-python3 main.py
+cargo run -p bigstyle-gui
 ```
 
 ## License

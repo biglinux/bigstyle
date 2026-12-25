@@ -19,17 +19,24 @@ makedepends=(
   python-gobject
   python-installer
   python-uv-build
+  rust
   wayland
   wayland-protocols
 )
 checkdepends=(python-cairo python-pytest)
+options=(!lto)
 source=("git+$url.git")
 sha256sums=('SKIP')
+
+prepare() {
+  cd bigstyle
+  cargo fetch --locked
+}
 
 build() {
   cd bigstyle
   python -m build --wheel --no-isolation packages/core
-  python -m build --wheel --no-isolation packages/gui
+  cargo build --release --frozen -p bigstyle-gui
   make -C packages/gtk3-module
   msgfmt -c po/pt_BR.po -o po/pt_BR.mo
 }
@@ -65,6 +72,8 @@ package_bigstyle() {
   # The design tokens, for programs outside Python to read.
   install -Dm644 packages/core/src/bigstyle/roles.json "$pkgdir/usr/share/bigstyle/roles.json"
   make -C packages/gtk3-module install DESTDIR="$pkgdir"
+  # The pages' words, for the window and for a desktop that shows the same pages.
+  install -Dm644 po/pt_BR.mo "$pkgdir/usr/share/locale/pt_BR/LC_MESSAGES/bigstyle.mo"
   install -Dm644 -t "$pkgdir/usr/lib/systemd/user" \
     data/systemd/user/bigstyle-frame.path data/systemd/user/bigstyle-frame.service
   install -Dm644 -t "$pkgdir/usr/lib/systemd/user-preset" data/systemd/user-preset/80-bigstyle.preset
@@ -75,17 +84,20 @@ package_bigstylegui() {
   pkgdesc='Choose the BigStyle theme, finish, icons and fonts'
   depends=(
     "bigstyle=$pkgver-$pkgrel"
+    bubblewrap
+    cairo
+    fontconfig
     glib2
+    glibc
     gtk4
     hicolor-icon-theme
     libadwaita
-    python
-    python-cairo
-    python-gobject
+    libgcc
+    pango
   )
 
   cd bigstyle
-  python -m installer --destdir="$pkgdir" packages/gui/dist/*.whl
+  install -Dm755 target/release/bigstyle-gui "$pkgdir/usr/bin/bigstyle-gui"
   install -Dm644 data/com.biglinux.BigStyle.desktop \
     "$pkgdir/usr/share/applications/com.biglinux.BigStyle.desktop"
   install -Dm644 data/com.biglinux.BigStyle.desktop \
@@ -94,6 +106,5 @@ package_bigstylegui() {
     "$pkgdir/usr/share/metainfo/com.biglinux.BigStyle.metainfo.xml"
   install -Dm644 data/icons/com.biglinux.BigStyle.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/com.biglinux.BigStyle.svg"
-  install -Dm644 po/pt_BR.mo "$pkgdir/usr/share/locale/pt_BR/LC_MESSAGES/bigstyle.mo"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

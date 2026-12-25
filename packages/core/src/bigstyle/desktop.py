@@ -46,7 +46,13 @@ from bigstyle.depth import (
 )
 from bigstyle.firefox import firefox_edits, firefox_undo
 from bigstyle.flatpak import without_overrides
-from bigstyle.fontconfig import SKELETON, render_block, with_block, without_block
+from bigstyle.fontconfig import (
+    SKELETON,
+    aliases_documents,
+    render_block,
+    with_block,
+    without_block,
+)
 from bigstyle.gtk import (
     FRAME_STYLESHEET,
     ensure_frame_import,
@@ -627,13 +633,16 @@ def undo_edits(
             return None
         # Only `gtk.css` displaces any text: the earlier theme tool's opening part.
         empty = next((started[place] for place in places if place in started), "")
-        return lambda text, displaced, created: _kept(displaced + take_out(text), created, empty)
+        # A file a cut apply never reached, or a cut restore already did, still opens with it.
+        return lambda text, displaced, created: _kept(
+            displaced + take_out(text.removeprefix(displaced)), created, empty
+        )
 
     return undo
 
 
 def capture_typography(paths: UserPaths, interface: FontFace | None = None) -> Typography:
-    """Return the typography `kdeglobals` holds, with stock values for what it lacks.
+    """Return the typography the desktop's files hold, with stock values for what they lack.
 
     `interface` stands in for an interface font `kdeglobals` does not name:
     the face the toolkit draws in, which outside Plasma is what is on screen.
@@ -665,7 +674,11 @@ def capture_typography(paths: UserPaths, interface: FontFace | None = None) -> T
         )
     except ValueError:
         rendering = FontRendering()
-    return Typography(faces={FontRole.INTERFACE: interface, **faces}, rendering=rendering)
+    return Typography(
+        faces={FontRole.INTERFACE: interface, **faces},
+        rendering=rendering,
+        document_families=aliases_documents(read_text(_fontconfig_path(paths))),
+    )
 
 
 def capture_icon_set(paths: UserPaths, fallback: str = "") -> str:

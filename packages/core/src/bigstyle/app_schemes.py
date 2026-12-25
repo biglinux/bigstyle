@@ -8,6 +8,7 @@ so a choice reaches open windows without a restart.
 
 import json
 import re
+from collections.abc import Mapping
 
 from bigstyle.profile_library import load_profile_library
 from bigstyle.schemes import library
@@ -68,13 +69,16 @@ def load_app_schemes(paths: UserPaths) -> dict[str, str]:
     return {app: scheme for app, scheme in saved.items() if scheme in known}
 
 
-def rename_app_scheme(paths: UserPaths, old: str, new: str) -> None:
-    """Move every program wearing `old` to `new`: a theme renamed changes its id."""
-    with writer_lock(paths.lock):
-        choices = _saved(paths)
-        if old in choices.values():
-            moved = {app: new if scheme == old else scheme for app, scheme in choices.items()}
-            _write(paths, moved)
+def move_app_schemes(paths: UserPaths, moved: Mapping[str, str]) -> None:
+    """Move every program wearing an id in `moved` to the one it maps to.
+
+    The caller holds the writer lock since before the ids changed, so no
+    program was given a new id that reads as an old one.
+    """
+    choices = _saved(paths)
+    after = {app: moved.get(scheme, scheme) for app, scheme in choices.items()}
+    if after != choices:
+        _write(paths, after)
 
 
 def set_app_scheme(paths: UserPaths, app: str, scheme: str | None) -> dict[str, str]:
