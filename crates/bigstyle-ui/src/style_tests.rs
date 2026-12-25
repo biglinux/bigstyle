@@ -187,6 +187,34 @@ fn waiting_changes_go_together() {
     });
 }
 
+/// A theme named like an option is still a name.
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn hyphen_names_stay_names() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("hyphen");
+        let style = fake.style();
+        let theme = Theme {
+            name: "-mine".to_owned(),
+            ..themes(THEMES).expect("the documented shape").remove(2)
+        };
+        crate::editor::edit(
+            gtk::Label::new(None).upcast_ref(),
+            &style,
+            &theme,
+            |_, _| {},
+        );
+        assert!(pump_until(|| fake.asked().len() == 1));
+        crate::editor::save(&style, "{}".to_owned(), Some("-mine"), |_| {});
+        assert!(pump_until(|| fake.asked().len() == 2));
+        assert_eq!(
+            fake.asked(),
+            ["show-theme -- -mine", "save-theme - --replace=-mine"]
+        );
+    });
+}
+
 /// Restore puts back only what differs, and offers itself only then.
 #[test]
 #[ignore = "display: needs a GTK display"]

@@ -142,7 +142,8 @@ fn open(
 ) {
     let (parent, style_then, theme) = (parent.downgrade(), style.clone(), theme.clone());
     style.call(
-        vec!["show-theme".to_owned(), theme.name.clone()],
+        // A name can start with a hyphen.
+        vec!["show-theme".to_owned(), "--".to_owned(), theme.name.clone()],
         None,
         move |printed| {
             let Some(parent) = parent.upgrade() else {
@@ -182,7 +183,7 @@ pub(crate) fn save(
 ) {
     let mut args = vec!["save-theme".to_owned(), "-".to_owned()];
     if let Some(name) = replaced {
-        args.extend(["--replace".to_owned(), name.to_owned()]);
+        args.push(format!("--replace={name}"));
     }
     let listed = style.clone();
     style.call(args, Some(document), move |answer| {
@@ -438,7 +439,14 @@ fn follow_accent(
             return;
         };
         let (editor, map) = (Rc::downgrade(&now), map.clone());
-        let args = ["show-theme", "-", "--accent", &hex(&accent.rgba())].map(str::to_owned);
+        let args = [
+            "show-theme",
+            "--profile",
+            "-",
+            "--accent",
+            &hex(&accent.rgba()),
+        ]
+        .map(str::to_owned);
         let document = Value::Object(now.edited()).to_string();
         style.call(args.to_vec(), Some(document), move |answer| {
             let (Some(editor), Some(map)) = (editor.upgrade(), map.upgrade()) else {
