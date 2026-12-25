@@ -8,7 +8,9 @@ use adw::prelude::*;
 use gtk::cairo;
 use gtk::pango;
 
-use crate::rows::{Tile, needs, number_row, section, switch_row, tiles, toggle_row, wide_row};
+use crate::rows::{
+    Tile, keep_only_choice, needs, number_row, section, switch_row, tiles, toggle_row, wide_row,
+};
 use crate::style::Style;
 use crate::tr;
 
@@ -178,12 +180,19 @@ fn font_row(
         .iter()
         .map(|family| family.name().to_string())
         .collect();
-    let first = gtk::CheckButton::new();
-    for family in families
+    let offered: Vec<&str> = families
         .iter()
-        .filter(|family| installed.contains(**family))
-    {
-        row.add_row(&family_row(style, key, family, sample, &first));
+        .copied()
+        .filter(|family| installed.contains(*family))
+        .collect();
+    let first = gtk::CheckButton::new();
+    for family in &offered {
+        let check = family_check(style, key, family, &first);
+        if offered.len() == 1 {
+            let (style, family) = (style.clone(), *family);
+            keep_only_choice(&check, move || style.value(key).as_deref() == Some(family));
+        }
+        row.add_row(&family_row(family, sample, &check));
     }
     let other = adw::ButtonRow::builder()
         .title(tr("Another font…"))
@@ -203,13 +212,12 @@ fn font_row(
     row
 }
 
-fn family_row(
+fn family_check(
     style: &Style,
     key: &'static str,
     family: &'static str,
-    sample: &str,
     group: &gtk::CheckButton,
-) -> adw::ActionRow {
+) -> gtk::CheckButton {
     let check = gtk::CheckButton::builder()
         .group(group)
         .valign(gtk::Align::Center)
@@ -226,6 +234,10 @@ fn family_row(
     style.follow(&check, move |check, style| {
         check.set_active(style.value(key).as_deref() == Some(family));
     });
+    check
+}
+
+fn family_row(family: &str, sample: &str, check: &gtk::CheckButton) -> adw::ActionRow {
     let attributes = pango::AttrList::new();
     attributes.insert(pango::AttrString::new_family(family));
     let shown = gtk::Label::builder()
@@ -238,9 +250,9 @@ fn family_row(
     let row = adw::ActionRow::builder()
         .title(family)
         .use_markup(false)
-        .activatable_widget(&check)
+        .activatable_widget(check)
         .build();
-    row.add_prefix(&check);
+    row.add_prefix(check);
     row.add_suffix(&shown);
     row
 }
@@ -335,9 +347,13 @@ fn sharpness_group(style: &Style) -> adw::PreferencesGroup {
         &title,
         choices,
         |style| {
+            if style.value("smoothing")? == "false" {
+                // Drawn one way, whatever the hinting kept beside it.
+                return Some("false full".to_owned());
+            }
             // Medium is drawn as slight.
             let hinting = style.value("hinting")?.replace("medium", "slight");
-            Some(format!("{} {hinting}", style.value("smoothing")?))
+            Some(format!("true {hinting}"))
         },
         |style, value| {
             if let Some((smoothing, hinting)) = value.split_once(' ') {

@@ -4,8 +4,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
+from typing import Literal
 
-from bigstyle.app_schemes import rename_app_scheme
+from bigstyle.app_schemes import move_app_schemes
 from bigstyle.appearance import all_profile_entries
 from bigstyle.color_math import is_dark, mix
 from bigstyle.depth import DepthPreferences, load_depth_preferences
@@ -20,6 +21,7 @@ from bigstyle.flatpak import (
     FlatpakAccess,
     displaced_overrides,
     flatpak_overrides,
+    read_flatpak_access,
 )
 from bigstyle.icon_accent import prune_overlays
 from bigstyle.model import AppearanceProfile, ThemeVariant
@@ -75,11 +77,16 @@ def wanted_flatpak_access(paths: UserPaths, granted: FlatpakAccess) -> FlatpakAc
     return granted.switched(True)
 
 
-def _flatpak_edit(access: FlatpakAccess) -> Edit:
-    return Edit(
-        lambda text: flatpak_overrides(text, access),
-        displaced_overrides,
-    )
+def _flatpak_edit(paths: UserPaths, access: FlatpakAccess | None) -> Edit:
+    """Return the edit granting `access`, or what the person wants when it is written."""
+
+    def grant(text: str) -> str:
+        if access is not None:
+            return flatpak_overrides(text, access)
+        granted = read_flatpak_access(paths.flatpak_overrides)
+        return flatpak_overrides(text, wanted_flatpak_access(paths, granted))
+
+    return Edit(grant, displaced_overrides)
 
 
 def apply_style(
@@ -89,13 +96,15 @@ def apply_style(
     depth: DepthPreferences | None = None,
     typography: Typography | None = None,
     icon_set: str | None = None,
-    flatpak: FlatpakAccess | None = None,
+    flatpak: FlatpakAccess | Literal["wanted"] | None = None,
     environment: Mapping[str, str] | None = None,
     desktop: DesktopSettings | None = None,
 ) -> bool:
     """Apply a style; return whether running programs could be told about it.
 
-    Each argument left at None leaves that part of the desktop as it is.
+    Each argument left at None leaves that part of the desktop as it is. A
+    `flatpak` of "wanted" grants what `wanted_flatpak_access` says under the
+    writer's lock, so an opt-out made meanwhile holds.
     Raises ValueError, and writes nothing, when `depth` is None and the saved
     depth settings cannot be read: applying would replace them with defaults.
     """
@@ -153,7 +162,7 @@ def _restorable_plan(
     depth: DepthPreferences,
     typography: Typography | None,
     icon_set: str | None,
-    flatpak: FlatpakAccess | None,
+    flatpak: FlatpakAccess | Literal["wanted"] | None,
     environment: Mapping[str, str] | None,
     desktop: DesktopSettings,
     schemes: tuple[Scheme, ...],
@@ -162,8 +171,10 @@ def _restorable_plan(
     plan = style_plan(paths, profile, depth, typography, icon_set, environment)
     files = dict(plan.files)
     edits = dict(plan.edits)
-    if flatpak is not None:
-        edits[paths.flatpak_overrides] = _flatpak_edit(flatpak)
+    if flatpak == "wanted":
+        edits[paths.flatpak_overrides] = _flatpak_edit(paths, None)
+    elif flatpak is not None:
+        edits[paths.flatpak_overrides] = _flatpak_edit(paths, flatpak)
         # Nothing to decline where the overrides refuse every path the switch grants.
         declined = not flatpak.wanted_paths() and flatpak.switched(True).wanted_paths()
         files[paths.flatpak_declined] = _FLATPAK_DECLINED if declined else None
@@ -280,10 +291,12 @@ def save_theme(paths: UserPaths, original: str | None, profile: AppearanceProfil
     except (OSError, ValueError) as error:
         unpublished = error
     if original is not None:
-        old = _own_scheme_id(before, original)
+        # A name that frees or takes an id moves the numbered ones that share it too.
+        olds, news = scheme_library(before.profiles), scheme_library(updated.profiles)
+        moved = {old.id: new.id for old, new in zip(olds, news, strict=True) if old.id != new.id}
         try:
-            if old != scheme:
-                rename_app_scheme(paths, old, scheme)
+            if moved:
+                move_app_schemes(paths, moved)
         except (OSError, ValueError) as error:
             unmoved = error
     return SavedTheme(saved.name, scheme, unpublished, unmoved)

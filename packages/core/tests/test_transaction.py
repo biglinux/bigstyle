@@ -474,10 +474,12 @@ def test_malformed_record_is_refused(
         restore(paths, lambda _roots: {}.get, FakeSettings())
 
 
-def test_reapply_waits_for_recovery(paths: UserPaths, home: dict[str, Path]) -> None:
+@pytest.mark.parametrize("left", ["journal", "unfinished"])
+def test_reapply_waits_for_recovery(paths: UserPaths, home: dict[str, Path], left: str) -> None:
     apply(paths, _plan(home, "BigStyle"), FakeSettings())
     shared = home["shared"].read_text()
-    paths.journal.write_text(json.dumps({"version": 2, "files": {}, "settings": {}}))
+    marker: Path = getattr(paths, left)
+    marker.write_text(json.dumps({"version": 2, "files": {}, "settings": {}}))
 
     transaction.reapply_edits(paths, {home["shared"]: _append("<!-- again -->\n")})
 

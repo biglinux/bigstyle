@@ -26,11 +26,23 @@ pub(crate) fn is_id(id: &str) -> bool {
 
 struct Program {
     id: String,
-    /// The palette it wears, `None` for the system's.
+    /// The palette chosen for it, `None` for the system's.
     scheme: RefCell<Option<String>>,
+    /// The one BigStyle saved last, which a refusal goes back to.
+    kept: RefCell<Option<String>>,
+    saving: Cell<bool>,
 }
 
 impl Program {
+    fn new(id: &str, scheme: Option<String>) -> Self {
+        Self {
+            id: id.to_owned(),
+            kept: RefCell::new(scheme.clone()),
+            scheme: RefCell::new(scheme),
+            saving: Cell::new(false),
+        }
+    }
+
     /// Give the program `scheme`, or send it back to the system.
     /// `widget` shows a refusal, while it is there.
     fn wear(
@@ -42,25 +54,44 @@ impl Program {
         if *self.scheme.borrow() == scheme {
             return;
         }
-        let before = self.scheme.replace(scheme.clone());
+        self.scheme.replace(scheme);
         style.follow_all();
+        self.save(widget, style);
+    }
+
+    /// Save the choice shown, one call at a time: another made meanwhile waits.
+    fn save(self: &Rc<Self>, widget: &glib::WeakRef<gtk::Widget>, style: &Style) {
+        let scheme = self.scheme.borrow().clone();
+        if self.saving.get() || *self.kept.borrow() == scheme {
+            return;
+        }
+        self.saving.set(true);
         let args = ["app-scheme".to_owned(), self.id.clone()]
             .into_iter()
-            .chain(scheme)
+            .chain(scheme.clone())
             .collect();
-        let (program, widget, redrawn) = (Rc::clone(self), widget.clone(), style.clone());
+        let (program, widget, wearer) = (Rc::clone(self), widget.clone(), style.clone());
         style.call(args, None, move |answer| {
-            if let Err(error) = answer {
-                program.scheme.replace(before);
-                redrawn.follow_all();
-                if let Some(widget) = widget.upgrade() {
-                    report(
-                        &widget,
-                        &tr("The choice could not be saved"),
-                        &error.to_string(),
-                    );
+            program.saving.set(false);
+            match answer {
+                Ok(_) => {
+                    program.kept.replace(scheme);
                 }
+                Err(error) if *program.scheme.borrow() == scheme => {
+                    program.scheme.replace(program.kept.borrow().clone());
+                    wearer.follow_all();
+                    if let Some(widget) = widget.upgrade() {
+                        report(
+                            &widget,
+                            &tr("The choice could not be saved"),
+                            &error.to_string(),
+                        );
+                    }
+                }
+                // Another was chosen meanwhile, which goes next.
+                Err(error) => log::warn!("the choice before was not saved: {error}"),
             }
+            program.save(&widget, &wearer);
         });
     }
 
@@ -99,10 +130,7 @@ fn saved_in(path: &Path, id: &str) -> Option<String> {
 
 pub(crate) fn open(app: &adw::Application, id: &str, name: &str, create: bool) {
     let style = Style::new(command::installed);
-    let program = Rc::new(Program {
-        id: id.to_owned(),
-        scheme: RefCell::new(saved(id)),
-    });
+    let program = Rc::new(Program::new(id, saved(id)));
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(tr("Theme for {name}").replace("{name}", name))
@@ -203,7 +231,9 @@ pub(crate) fn open(app: &adw::Application, id: &str, name: &str, create: bool) {
 
 /// A new theme from what the program wears, put on it.
 fn make_theme(widget: &gtk::Widget, style: &Style, program: &Rc<Program>) {
-    let Some(theme) = program.theme(style).or_else(|| style.theme()) else {
+    // One that follows the system is as light or dark as this window.
+    let dark = adw::StyleManager::default().is_dark();
+    let Some(theme) = program.theme(style).or_else(|| style.theme_in(dark)) else {
         return;
     };
     let (wearer, weak) = (Rc::clone(program), widget.downgrade());
@@ -218,6 +248,10 @@ fn weak_widget(widget: &impl IsA<gtk::Widget>) -> glib::WeakRef<gtk::Widget> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
     /// The shape BigStyle writes `app-schemes.json` in.
     #[test]
     fn saved_choice_is_read_back() {
@@ -227,6 +261,37 @@ mod tests {
         let read = ["bigterminal", "bigfiles"].map(|id| super::saved_in(&file, id));
         std::fs::remove_file(&file).expect("removed");
         assert_eq!(read, [Some("user-mine".to_owned()), None]);
+    }
+
+    /// The choice made last is the one kept, though the one before takes longer.
+    #[test]
+    fn last_choice_is_saved_last() {
+        let folder = std::env::temp_dir().join(format!("app-scheme-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder for the stand-in");
+        let (command, asked) = (folder.join("bigstyle"), folder.join("asked"));
+        let script = format!(
+            "#!/bin/sh\n[ \"$3\" != nord ] || sleep 0.3\necho \"$3\" >>'{}'\n",
+            asked.display()
+        );
+        std::fs::write(&command, script).expect("the stand-in");
+        std::fs::set_permissions(&command, std::fs::Permissions::from_mode(0o755))
+            .expect("runnable");
+        let style = Style::new(move || Some(command.clone()));
+        let program = Rc::new(Program::new("bigterminal", None));
+
+        for scheme in ["nord", "dracula"] {
+            program.wear(&glib::WeakRef::new(), &style, Some(scheme.to_owned()));
+        }
+
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while program.kept.borrow().as_deref() != Some("dracula") {
+            assert!(std::time::Instant::now() < end, "not saved");
+            glib::MainContext::default().iteration(false);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let asked = std::fs::read_to_string(asked).expect("what it was asked");
+        std::fs::remove_dir_all(&folder).expect("removed");
+        assert_eq!(asked, "nord\ndracula\n");
     }
 
     #[test]

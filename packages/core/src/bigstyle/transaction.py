@@ -20,7 +20,7 @@ import fcntl
 import json
 import os
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -353,7 +353,7 @@ def _publish(
         was_unfinished = paths.unfinished.exists()
         try:
             if not was_unfinished:
-                atomic_write(paths.unfinished, b"")
+                atomic_write(paths.unfinished, b"", durable=True)
             if record is not None and record != previous_record:
                 _write_record(paths.baseline, record)
             for path in changed:
@@ -379,7 +379,9 @@ def _publish(
             if not was_unfinished:
                 atomic_remove(paths.unfinished)
             raise
-    atomic_remove(paths.unfinished)
+    # All of it is published: a mark that stays only has the next change write it again.
+    with suppress(OSError):
+        atomic_remove(paths.unfinished)
 
 
 def _put_back(
@@ -586,14 +588,11 @@ def reapply_edits(paths: UserPaths, edits: Mapping[Path, Edit]) -> None:
     The baseline already names each of those files, so a restore takes the
     new text back out as it took the old. A file it does not name is left
     alone, and so is the text the baseline kept of what apply displaced.
-    Nothing is edited while an earlier version's journal waits to be undone.
+    Nothing is edited while a change that was cut short waits to be finished or undone.
     """
-    if paths.journal.exists():
+    if status(paths) is not ApplyState.APPLIED:
         return
-    try:
-        baseline = _load_record(paths.baseline)
-    except FileNotFoundError:
-        return
+    baseline = _load_record(paths.baseline)
     for path, change in edits.items():
         if str(path) not in baseline["edits"]:
             continue

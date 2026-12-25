@@ -377,7 +377,7 @@ def _set(paths: UserPaths, assignments: Sequence[str]) -> None:
     if not _needs_apply(paths, appearance, changed) and not switched and not reframed:
         print("Nothing to change.")
         return
-    printed = _change(paths, appearance, changed, problems)
+    printed = _change(paths, appearance, changed, problems, flatpak="flatpak" in values)
     if switched:
         set_blur_switch(paths, blur == "true")
         printed.append(f"blur={blur}")
@@ -399,11 +399,21 @@ def _needs_apply(paths: UserPaths, appearance: Appearance, changed: Appearance) 
     return changed != appearance or status(paths) is ApplyState.RECOVERY_NEEDED
 
 
+def _flatpak_granted(paths: UserPaths) -> bool:
+    access = read_flatpak_access(paths.flatpak_overrides)
+    return access.gtk_theme or access.qt_colors
+
+
 def _change(
-    paths: UserPaths, appearance: Appearance, changed: Appearance, problems: Sequence[str]
+    paths: UserPaths,
+    appearance: Appearance,
+    changed: Appearance,
+    problems: Sequence[str],
+    *,
+    flatpak: bool,
 ) -> list[str]:
     """Apply `changed` where it differs from `appearance`; return the keys that moved, as `set`
-    takes them."""
+    takes them. `flatpak` says whether the change names the Flatpak access."""
     if not _needs_apply(paths, appearance, changed):
         return []
     # Writing over a part that could not be read would replace it with defaults.
@@ -413,22 +423,21 @@ def _change(
     refonted = (
         changed.typography != appearance.typography or status(paths) is ApplyState.RECOVERY_NEEDED
     )
-    granted = read_flatpak_access(paths.flatpak_overrides)
+    granted = _flatpak_granted(paths)
     told = apply_style(
         paths,
         changed.profile,
         depth=changed.depth,
         typography=changed.typography if refonted else None,
         icon_set=changed.icon_set or None,
-        flatpak=changed.flatpak,
+        flatpak=changed.flatpak if flatpak else "wanted",
     )
     if not told:
         print("bigstyle: programs pick the change up when they start", file=sys.stderr)
     _warn_after_apply(changed.profile, changed.depth)
     before, after = describe(appearance), describe(changed)
-    if not (granted.gtk_theme or granted.qt_colors):
-        # The default, wanted until the person declines it, is granted by the first change.
-        before["flatpak"] = False
+    # `current` reads as what the person wants; a change prints what it granted.
+    before["flatpak"], after["flatpak"] = granted, _flatpak_granted(paths)
     return [f"{key}={spelled(after[key])}" for key in after if after[key] != before[key]]
 
 
@@ -446,7 +455,8 @@ def _reset(paths: UserPaths, keys: Sequence[str]) -> None:
         changed, kept = with_defaults(appearance, wanted, Offered(user_profiles, (), families))
     except ValueError as error:
         raise UsageError(str(error)) from error
-    printed = _change(paths, appearance, changed, problems)
+    flatpak = "flatpak" in wanted and "flatpak" not in kept
+    printed = _change(paths, appearance, changed, problems, flatpak=flatpak)
     print(" ".join(printed) or "Nothing to change.")
     for key, why in kept.items():
         print(f"bigstyle: warning: {key} stays as it is: {why}", file=sys.stderr)

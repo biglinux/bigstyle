@@ -4,8 +4,10 @@ import os
 import re
 from io import BytesIO, TextIOWrapper
 from pathlib import Path
+from typing import Any
 
 import pytest
+from bigstyle import cli
 from bigstyle.appearance import FRAME_KEYS, spelled
 from bigstyle.background_effect import announced_blur
 from bigstyle.cli import _KEYS_HELP, main
@@ -787,3 +789,56 @@ def test_set_says_it_grants_flatpak(
     assert capsys.readouterr().out == "corners=square flatpak=true\n"
     assert main(["set", "corners=soft"]) == 0
     assert capsys.readouterr().out == "corners=soft\n"
+
+
+def test_transparency_reaches_every_part(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "transparency_window=20"]) == 0
+
+    assert main(["set", "transparency=20"]) == 0
+
+    current = _current(capsys)
+    parts = ("window", "headerbar", "sidebar", "menus")
+    assert [current[f"transparency_{part}"] for part in parts] == [20] * 4
+
+
+def test_reset_reaches_the_exact_default(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Neither value is a named step, though `current` reads both as the default's."""
+    _set_xdg_environment(monkeypatch, tmp_path)
+    profile = AppearanceProfile.defaults(ThemeVariant.DARK).with_changes(corner_radius=10)
+    save_profile(tmp_path / "theme.json", profile)
+    assert main(["apply", "--profile", str(tmp_path / "theme.json")]) == 0
+    assert main(["set", "text_points=10.5"]) == 0
+
+    assert main(["reset", "text_size", "corners"]) == 0
+
+    assert _current(capsys)["text_points"] == 10
+    worn = json.loads((tmp_path / "state" / "bigstyle" / "profile.json").read_text())
+    assert worn["corner_radius"] == 9
+
+
+def test_opt_out_made_meanwhile_holds(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A change that names no Flatpak access grants none another command just declined."""
+    _applied_light(monkeypatch, tmp_path, capsys)
+    assert main(["set", "corners=square"]) == 0
+    real_apply = cli.apply_style
+
+    def after_an_opt_out(*args: Any, **options: Any) -> bool:
+        monkeypatch.setattr(cli, "apply_style", real_apply)
+        assert main(["set", "flatpak=false"]) == 0
+        capsys.readouterr()
+        return real_apply(*args, **options)
+
+    monkeypatch.setattr(cli, "apply_style", after_an_opt_out)
+
+    assert main(["set", "corners=soft"]) == 0
+
+    assert "flatpak=true" not in capsys.readouterr().out
+    assert _current(capsys)["flatpak"] is False
+    assert (tmp_path / "config" / "bigstyle" / "flatpak-declined").is_file()

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use gtk::prelude::*;
 
 use crate::picture::{Colors, Look, Picture, window};
-use crate::rows::{Tile, tile, tile_box};
+use crate::rows::{Tile, keep_only_choice, tile, tile_box};
 use crate::style::{Style, Theme};
 
 /// A picture for each theme `shows` accepts, made again when the themes or
@@ -44,6 +44,10 @@ pub fn themes(
         for theme in &themes {
             let card = card(style, theme, &chosen, &choose);
             card.set_group(first.as_ref());
+            if themes.len() == 1 {
+                let (style, chosen, theme) = (style.clone(), Rc::clone(&chosen), theme.clone());
+                keep_only_choice(&card, move || chosen(&style, &theme));
+            }
             gallery.append(&card);
             if focused && card.is_active() {
                 card.grab_focus();

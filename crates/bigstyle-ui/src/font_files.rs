@@ -247,9 +247,9 @@ mod tests {
         std::fs::write(folder.join("mine.part"), "kept").expect("written");
         install(&font, &folder).expect("installed");
         assert_eq!(std::fs::read(&copy).expect("read"), b"another font");
-        let [second, _, _] = files(&folder)
-            .try_into()
-            .expect("the font, the other and mine.part");
+        let mut added = files(&folder);
+        added.retain(|file| *file != copy && !file.ends_with("mine.part"));
+        let [second] = added.try_into().expect("the font under a free name");
         assert_eq!(
             std::fs::read(second).expect("copied"),
             std::fs::read(&font).expect("read")
@@ -258,11 +258,9 @@ mod tests {
     }
 
     fn files(folder: &Path) -> Vec<PathBuf> {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(folder)
+        std::fs::read_dir(folder)
             .expect("the folder")
             .map(|entry| entry.expect("an entry").path())
-            .collect();
-        files.sort();
-        files
+            .collect()
     }
 }
