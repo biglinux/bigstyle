@@ -431,7 +431,7 @@ fn screens_group(style: &Style) -> adw::PreferencesGroup {
         .subtitle(tr("Leave as it is unless you know your screen needs it"))
         .use_markup(false)
         .build();
-    row.add_row(&toggle_row(
+    let order = toggle_row(
         style,
         &tr("Subpixel order"),
         "",
@@ -443,7 +443,11 @@ fn screens_group(style: &Style) -> adw::PreferencesGroup {
             ("vbgr", "V-BGR".to_owned()),
         ],
         |_| "subpixel",
-    ));
+    );
+    style.follow(&order, |order, style| {
+        order.set_sensitive(style.value("smoothing").as_deref() == Some("true"));
+    });
+    row.add_row(&order);
     let force = adw::SwitchRow::builder()
         .title(tr("Set the dots per inch"))
         .subtitle(tr(

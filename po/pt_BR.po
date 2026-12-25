@@ -672,6 +672,10 @@ msgid "Small"
 msgstr "Pequeno"
 
 #: crates/bigstyle-ui/src/finish.rs
+msgid "Off while the desktop reduces visual effects"
+msgstr "Desligado enquanto a área de trabalho reduz os efeitos visuais"
+
+#: crates/bigstyle-ui/src/finish.rs
 msgid "Softens what shows through"
 msgstr "Suaviza o que aparece por trás"
 

@@ -263,7 +263,8 @@ def _warn_after_apply(profile: AppearanceProfile, depth: DepthPreferences) -> No
 
     KWin keeps its title bars where BigStyle would have picked
     big-qt-theme's, and a scheme whose color roles fall short of their
-    contrast publishes none.
+    contrast publishes none. That is a note: the choice was applied, and the
+    window shows only warnings.
     """
     if is_big_on_kwin(os.environ) and not decoration_changes(os.environ):
         print(
@@ -275,7 +276,7 @@ def _warn_after_apply(profile: AppearanceProfile, depth: DepthPreferences) -> No
         refusals = refused_roles(theme, depth)
         if refusals:
             print(
-                f"bigstyle: warning: {theme.name} publishes no color roles: " + "; ".join(refusals),
+                f"bigstyle: note: {theme.name} publishes no color roles: " + "; ".join(refusals),
                 file=sys.stderr,
             )
 

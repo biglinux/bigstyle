@@ -15,6 +15,7 @@ use big_os_kit::subprocess::BigSubprocessSpec;
 use gtk::{gio, glib};
 
 use crate::rows::control_row;
+use crate::style::hold;
 use crate::tr;
 
 /// Font files are a few megabytes; the largest with Chinese, Japanese and Korean pass
@@ -45,6 +46,7 @@ pub(crate) fn row() -> adw::ActionRow {
             if paths.is_empty() {
                 return;
             }
+            let held = hold();
             glib::spawn_future_local(async move {
                 let folder = glib::user_data_dir().join("fonts");
                 let done = gio::spawn_blocking(move || {
@@ -57,6 +59,7 @@ pub(crate) fn row() -> adw::ActionRow {
                 if let (Some(row), Ok(done)) = (said.upgrade(), done) {
                     say(&row, &done);
                 }
+                drop(held);
             });
         });
     });
