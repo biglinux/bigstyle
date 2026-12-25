@@ -295,11 +295,59 @@ def test_restore_syncs_before_baseline_goes(
     monkeypatch.setattr(os, "fsync", record_sync)
     monkeypatch.setattr(transaction, "atomic_remove", check_at_the_baseline)
     apply(paths, _style_plan(paths, ThemeVariant.DARK, everything=True), settings)
-    assert set(synced) == {paths.baseline.stat().st_ino, paths.state.stat().st_ino}
+    # The marker and the baseline, in the one directory they share.
+    assert {paths.baseline.stat().st_ino, paths.state.stat().st_ino} < set(synced)
+    assert len(synced) == 3
 
     _restore(paths, settings)
 
     assert checked == [paths.baseline]
+
+
+def test_marker_syncs_before_anything_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second change leaves the baseline as it is, so the marker alone tells of a power cut."""
+    paths, settings = _desktop(tmp_path / "home"), Settings()
+    apply(paths, _style_plan(paths, ThemeVariant.DARK, everything=True), settings)
+    synced: set[int] = set()
+    real_sync, real_write = os.fsync, transaction._write
+
+    def record_sync(descriptor: int) -> None:
+        synced.add(os.fstat(descriptor).st_ino)
+        real_sync(descriptor)
+
+    def check_the_marker(path: Path, content: bytes | None, *, durable: bool = False) -> None:
+        checked.append(path)
+        assert {paths.unfinished.stat().st_ino, paths.state.stat().st_ino} <= synced
+        real_write(path, content, durable=durable)
+
+    checked: list[Path] = []
+    monkeypatch.setattr(os, "fsync", record_sync)
+    monkeypatch.setattr(transaction, "_write", check_the_marker)
+
+    apply(paths, _style_plan(paths, ThemeVariant.LIGHT, everything=False), settings)
+
+    assert checked
+
+
+def test_restore_ends_despite_its_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The desktop is told and the library goes though the marker cannot be removed."""
+    paths, settings = _desktop(tmp_path / "home"), Settings()
+    apply(paths, _style_plan(paths, ThemeVariant.DARK, everything=True), settings)
+    real_remove = transaction.atomic_remove
+
+    def refuse_the_marker(path: Path, *, durable: bool = False) -> None:
+        if path == paths.unfinished:
+            raise PermissionError("the marker stays")
+        real_remove(path, durable=durable)
+
+    monkeypatch.setattr(transaction, "atomic_remove", refuse_the_marker)
+    ended: list[bool] = []
+
+    kept = restore(paths, partial(undo_edits, paths), settings, lambda: ended.append(True))
+
+    assert (kept, ended, status(paths)) == ([], [True], ApplyState.NOT_APPLIED)
 
 
 def test_rollback_syncs_before_baseline_goes(
