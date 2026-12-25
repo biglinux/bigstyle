@@ -68,6 +68,8 @@ prints and `set` takes:
 | `font_dpi` | `96` to `192`, or `screen` for the screen's own |
 | `icons` | an installed icon set, such as `Papirus`; `current` prints it empty when none is named |
 | `flatpak` | `true` or `false`: Flatpak programs may read the style; until you turn it off, a change grants it and prints `flatpak=true` |
+| `flatpak_refused` | the paths your Flatpak permissions refuse, where they refuse one; printed by `current` only |
+| `flatpak_grantable` | beside it, whether `flatpak` can be `true` all the same; printed by `current` only |
 
 Every built-in theme has a sibling in the other scheme, so `mode=` moves
 Catppuccin Latte to Catppuccin Mocha. A theme you made has none and moves to

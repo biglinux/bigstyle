@@ -253,25 +253,15 @@ fn own_group(style: &Style) -> adw::PreferencesGroup {
         style,
         "document-edit-symbolic",
         &tr("Edit the current one…"),
-        |row, style| {
-            if let Some(theme) = style.theme() {
-                editor::edit(row, style, &theme, wear);
-            }
-        },
+        edit_current,
     );
-    style.follow(&edit, |edit, style| {
-        edit.set_visible(style.theme().is_some_and(|theme| !theme.builtin));
-    });
+    style.follow(&edit, |edit, style| edit.set_visible(wears_own(style)));
     group.add(&edit);
     group.add(&action_row(
         style,
         "list-add-symbolic",
         &tr("Create from the current one…"),
-        |row, style| {
-            if let Some(theme) = style.theme() {
-                editor::copy(row, style, &theme, wear);
-            }
-        },
+        create_from_current,
     ));
     group.add(&action_row(
         style,
@@ -285,13 +275,40 @@ fn own_group(style: &Style) -> adw::PreferencesGroup {
         &tr("Export the current one…"),
         export,
     ));
-    group.add(&switch_row(
-        style,
-        "flatpak",
-        &tr("Also use in Flatpak apps"),
-        "",
-    ));
+    let flatpak = switch_row(style, "flatpak", &tr("Also use in Flatpak apps"), "");
+    style.follow(&flatpak, |flatpak, style| {
+        let refused = style.value("flatpak_refused").map(|paths| {
+            tr("Your Flatpak permissions keep apps from reading {paths}").replace("{paths}", &paths)
+        });
+        flatpak.set_subtitle(&refused.unwrap_or_default());
+        flatpak.set_sensitive(
+            style.answered() && style.value("flatpak_grantable").as_deref() != Some("false"),
+        );
+    });
+    group.add(&flatpak);
     group
+}
+
+/// Whether the theme in use is one of the person's own, which can be edited.
+#[must_use]
+pub fn wears_own(style: &Style) -> bool {
+    style.theme().is_some_and(|theme| !theme.builtin)
+}
+
+/// Edit the theme in use, if it is one of the person's own, in a dialog over the
+/// window `parent` is in.
+pub fn edit_current(parent: &gtk::Widget, style: &Style) {
+    if let Some(theme) = style.theme().filter(|theme| !theme.builtin) {
+        editor::edit(parent, style, &theme, wear);
+    }
+}
+
+/// Make a new theme from a copy of the one in use, in a dialog over the window
+/// `parent` is in.
+pub fn create_from_current(parent: &gtk::Widget, style: &Style) {
+    if let Some(theme) = style.theme() {
+        editor::copy(parent, style, &theme, wear);
+    }
 }
 
 fn wear(style: &Style, saved: &editor::Saved) {
@@ -327,7 +344,8 @@ fn window_of(widget: &gtk::Widget) -> Option<gtk::Window> {
     widget.root().and_downcast()
 }
 
-fn import(row: &gtk::Widget, style: &Style) {
+/// Ask for a theme file and wear it as one of the person's own.
+pub fn import(row: &gtk::Widget, style: &Style) {
     let request = FileRequest::open_file()
         .titled(tr("Import a theme"))
         .offering_suffixes(tr("BigStyle themes"), &["json"]);
@@ -368,7 +386,8 @@ fn read_theme(path: &std::path::Path) -> std::io::Result<String> {
     Ok(document)
 }
 
-fn export(row: &gtk::Widget, style: &Style) {
+/// Ask where to write the document of the theme in use.
+pub fn export(row: &gtk::Widget, style: &Style) {
     let Some(name) = style.value("theme") else {
         return;
     };

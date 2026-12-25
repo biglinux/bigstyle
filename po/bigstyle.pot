@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: BigStyle\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 05:45-0300\n"
+"POT-Creation-Date: 2026-12-25 06:09-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -81,7 +81,35 @@ msgid "Restore everything to the default…"
 msgstr ""
 
 #: crates/bigstyle-gui/src/window.rs
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: crates/bigstyle-gui/src/window.rs
 msgid "About BigStyle"
+msgstr ""
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Edit your theme in use"
+msgstr ""
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Create a theme from the current one"
+msgstr ""
+
+#: crates/bigstyle-gui/src/window.rs crates/bigstyle-ui/src/colors.rs
+msgid "Import a theme"
+msgstr ""
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Export the current theme"
+msgstr ""
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Close the window"
+msgstr ""
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Quit"
 msgstr ""
 
 #: crates/bigstyle-gui/src/window.rs
@@ -214,11 +242,12 @@ msgid "Also use in Flatpak apps"
 msgstr ""
 
 #: crates/bigstyle-ui/src/colors.rs
-msgid "Close"
+#, rust-format
+msgid "Your Flatpak permissions keep apps from reading {paths}"
 msgstr ""
 
 #: crates/bigstyle-ui/src/colors.rs
-msgid "Import a theme"
+msgid "Close"
 msgstr ""
 
 #: crates/bigstyle-ui/src/colors.rs
@@ -725,6 +754,10 @@ msgstr ""
 
 #: crates/bigstyle-ui/src/rows.rs
 msgid "BigStyle did not make that change"
+msgstr ""
+
+#: crates/bigstyle-ui/src/rows.rs
+msgid "BigStyle could not do everything"
 msgstr ""
 
 #: crates/bigstyle-ui/src/rows.rs

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: BigStyle 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 05:45-0300\n"
+"POT-Creation-Date: 2026-12-25 06:09-0300\n"
 "PO-Revision-Date: 2026-07-14 01:44-0300\n"
 "Last-Translator: BigLinux Team <dev@biglinux.com.br>\n"
 "Language-Team: Brazilian Portuguese\n"
@@ -66,16 +66,44 @@ msgid "Cancel"
 msgstr "Cancelar"
 
 #: crates/bigstyle-gui/src/window.rs
+msgid "Close the window"
+msgstr "Fechar a janela"
+
+#: crates/bigstyle-gui/src/window.rs
 msgid "Colors and themes"
 msgstr "Cores e temas"
 
 #: crates/bigstyle-gui/src/window.rs
-msgid "Colors, windows and letters go back to how BigStyle comes. Light or dark, the icon set and the themes you made stay."
-msgstr "Cores, janelas e letras voltam a ser como o BigStyle vem. O claro ou escuro, o conjunto de ícones e os temas que você criou continuam."
+msgid ""
+"Colors, windows and letters go back to how BigStyle comes. Light or dark, "
+"the icon set and the themes you made stay."
+msgstr ""
+"Cores, janelas e letras voltam a ser como o BigStyle vem. O claro ou escuro, "
+"o conjunto de ícones e os temas que você criou continuam."
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Create a theme from the current one"
+msgstr "Criar um tema a partir do atual"
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Edit your theme in use"
+msgstr "Editar o seu tema em uso"
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Export the current theme"
+msgstr "Exportar o tema atual"
 
 #: crates/bigstyle-gui/src/window.rs crates/bigstyle-ui/src/icons.rs
 msgid "Icons"
 msgstr "Ícones"
+
+#: crates/bigstyle-gui/src/window.rs crates/bigstyle-ui/src/colors.rs
+msgid "Import a theme"
+msgstr "Importar um tema"
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Keyboard shortcuts"
+msgstr "Atalhos de teclado"
 
 #: crates/bigstyle-gui/src/window.rs
 msgid "Letters"
@@ -84,6 +112,10 @@ msgstr "Letras"
 #: crates/bigstyle-gui/src/window.rs
 msgid "Main menu"
 msgstr "Menu principal"
+
+#: crates/bigstyle-gui/src/window.rs
+msgid "Quit"
+msgstr "Sair"
 
 #: crates/bigstyle-gui/src/window.rs
 msgid "Restore"
@@ -162,10 +194,6 @@ msgid "How light or dark the backgrounds are"
 msgstr "O quanto os fundos são claros ou escuros"
 
 #: crates/bigstyle-ui/src/colors.rs
-msgid "Import a theme"
-msgstr "Importar um tema"
-
-#: crates/bigstyle-ui/src/colors.rs
 msgid "Import from a file…"
 msgstr "Importar de um arquivo…"
 
@@ -233,6 +261,11 @@ msgstr "Temas"
 #: crates/bigstyle-ui/src/colors.rs crates/bigstyle-ui/src/editor.rs
 msgid "Yellow"
 msgstr "Amarelo"
+
+#: crates/bigstyle-ui/src/colors.rs
+#, rust-format
+msgid "Your Flatpak permissions keep apps from reading {paths}"
+msgstr "Suas permissões do Flatpak impedem os apps de ler {paths}"
 
 #: crates/bigstyle-ui/src/colors.rs
 msgid "Your themes"
@@ -707,6 +740,10 @@ msgstr "Nenhum conjunto de ícones está instalado."
 #: crates/bigstyle-ui/src/icons.rs
 msgid "The pictures of folders, files and programs."
 msgstr "As figuras das pastas, dos arquivos e dos programas."
+
+#: crates/bigstyle-ui/src/rows.rs
+msgid "BigStyle could not do everything"
+msgstr "O BigStyle não conseguiu fazer tudo"
 
 #: crates/bigstyle-ui/src/rows.rs
 msgid "BigStyle did not make that change"

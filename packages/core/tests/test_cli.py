@@ -743,6 +743,8 @@ def test_reset_skips_what_is_refused(
         "theme",
     )
     assert (current["text_points"], current["font"]) == (10, "Sample Sans")
+    assert (current["flatpak"], current["flatpak_grantable"]) == (False, False)
+    assert "xdg-config/gtk-4.0" in str(current["flatpak_refused"])
 
 
 @pytest.mark.parametrize(

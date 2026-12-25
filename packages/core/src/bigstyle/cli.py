@@ -95,6 +95,9 @@ keys, as `current` prints them and `set` takes them:
                 set takes an installed one
   flatpak       true or false: Flatpak programs may read the style; until it is
                 set to false, any change grants it
+  flatpak_refused    the paths your Flatpak permissions refuse, where they
+                     refuse one (current only)
+  flatpak_grantable  whether flatpak can be true all the same (current only)
 
 big-compositor's outline and shadows, the same keys as its own settings; only
 in its session:
@@ -473,6 +476,10 @@ def _print_current(paths: UserPaths, *, as_json: bool) -> None:
         values.update(describe_frame(effects))
     else:
         del values["outline_color"]
+    if appearance.flatpak.refused:
+        grantable = appearance.flatpak.switched(True)
+        values["flatpak_refused"] = ", ".join(sorted(appearance.flatpak.refused))
+        values["flatpak_grantable"] = grantable.gtk_theme or grantable.qt_colors
     _print_values(values, as_json=as_json)
 
 

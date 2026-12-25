@@ -429,6 +429,43 @@ fn warnings_are_shown() {
     });
 }
 
+#[test]
+#[ignore = "display: needs a GTK display"]
+fn refused_flatpak_paths_are_named() {
+    require_gtk_test(|| {
+        start();
+        let fake = Fake::new("flatpak");
+        let refused = r#""flatpak": false, "flatpak_refused": "xdg-config/gtk-4.0", "flatpak_grantable": false"#;
+        fake.answer("current", &CURRENT.replace(r#""flatpak": true"#, refused));
+        let style = fake.style();
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        for group in crate::colors::page(&style, None) {
+            page.append(&group);
+        }
+        let words = "Your Flatpak permissions keep apps from reading xdg-config/gtk-4.0";
+        let label = subtree(page.upcast_ref())
+            .into_iter()
+            .find(|widget| {
+                widget
+                    .downcast_ref::<gtk::Label>()
+                    .is_some_and(|label| label.label() == words)
+            })
+            .expect("the paths");
+        assert!(!label.is_sensitive());
+    });
+}
+
+/// `widget` and everything under it.
+fn subtree(widget: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = vec![widget.clone()];
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        found.extend(subtree(&widget));
+        child = widget.next_sibling();
+    }
+    found
+}
+
 /// Restore puts back only what differs, and offers itself only then.
 #[test]
 #[ignore = "display: needs a GTK display"]
