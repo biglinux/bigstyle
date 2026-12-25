@@ -369,7 +369,8 @@ def test_frame_css_draws_no_shadow(text: str, worn: str | None) -> None:
 def test_menu_drops_shadow_compositor_draws(text: str, drawn: bool) -> None:
     css = window_frame_css(window_frame(text), "")
 
-    assert ("popover.menu > contents {\n    box-shadow: none;" in css) is drawn
+    menu = "popover.menu:not(.big-menu-submenu) > contents {\n    box-shadow: none;"
+    assert (menu in css) is drawn
     popover = re.search(r"  popover > contents \{\n    box-shadow: ([^;]*);", css)
     assert popover is not None
     # The third length of each layer is its blur.

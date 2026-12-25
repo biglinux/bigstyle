@@ -564,15 +564,19 @@ _POPOVER_SHADOW = ",\n    ".join(
 )
 
 
+# big-gtk-kit's submenus open beside their row without a grab.
+_SUBMENU = ".big-menu-submenu"
+
+
 def _popover_css(menu_shadow: bool) -> str:
     """Return the popovers' shadow, none for a menu where the compositor draws it.
 
-    Any other popover may take no grab, and the compositor draws a shadow only
-    around those that do, so it keeps one of its own.
+    Any other popover, a submenu included, may take no grab, and the compositor
+    draws a shadow only around those that do, so it keeps one of its own.
     """
     rules = f"  popover > contents {{\n    box-shadow: {_POPOVER_SHADOW};\n  }}\n"
     if menu_shadow:
-        rules += "  popover.menu > contents {\n    box-shadow: none;\n  }\n"
+        rules += f"  popover.menu:not({_SUBMENU}) > contents {{\n    box-shadow: none;\n  }}\n"
     rules += (
         "  .osd popover > contents,\n"
         "  popover.touch-selection > contents,\n"
